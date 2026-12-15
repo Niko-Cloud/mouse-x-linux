@@ -14,6 +14,7 @@ pub mod paths;
 mod proto;
 pub mod render;
 pub mod steam;
+pub mod xcursor;
 
 pub use catalog::{Catalog, Entry, SkinId};
 pub use error::{Error, Result};
