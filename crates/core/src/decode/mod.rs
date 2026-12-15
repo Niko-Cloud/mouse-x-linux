@@ -5,8 +5,10 @@
 
 mod avif;
 mod raster;
+mod svg;
 
 pub use avif::decode_avif;
+pub use svg::Svg;
 
 pub use resvg::tiny_skia::{IntSize, Pixmap};
 
