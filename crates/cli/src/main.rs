@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use clap::{ArgAction, Parser, Subcommand};
 use mousex_core::actions::{self, BuildRequest, Dirs};
+use mousex_core::apply::{self, Desktop, Target};
 use mousex_core::convert::{DEFAULT_SIZES, Options};
 use mousex_core::{Catalog, PointerData, Skin, limits, paths};
 
@@ -32,6 +33,16 @@ enum Cmd {
     },
     /// Convert a skin and install it as a cursor theme (without applying it).
     Convert(ConvertArgs),
+    /// Convert a skin and make it your cursor (rebuilds the theme; takes milliseconds).
+    Apply {
+        #[command(flatten)]
+        convert: ConvertArgs,
+        /// Cursor size to use.
+        #[arg(long, default_value_t = 24)]
+        size: u32,
+    },
+    /// Restore the cursor settings you had before the first `apply`.
+    Reset,
     /// Show a skin's variants, states and pointer types.
     Info {
         /// Workshop id, name, or a path to a .curskin file.
@@ -92,6 +103,12 @@ fn main() -> Result<()> {
     match cli.cmd {
         Cmd::List { json } => print(&list(&catalog()?, json)),
         Cmd::Convert(args) => print(&convert(&args)?),
+        Cmd::Apply { convert, size } => print(&apply(&convert, size)?),
+        Cmd::Reset => print(&notes(apply::reset(
+            &target()?,
+            &apply::System,
+            Desktop::detect(),
+        )?)),
         Cmd::Info { skin } => print(&info(&load_skin(&skin)?)),
     }
     Ok(())
@@ -112,13 +129,15 @@ fn load_skin(query: &str) -> Result<Skin> {
 }
 
 fn convert(args: &ConvertArgs) -> Result<String> {
+    Ok(build(args)?.0)
+}
+
+/// Convert and install; returns the printed report and the theme slug.
+fn build(args: &ConvertArgs) -> Result<(String, String)> {
     let catalog = catalog()?;
     let entry = catalog.find(&args.skin)?;
     let report = actions::build(&Dirs::from_env()?, entry, &args.request())?;
-    let mut o = String::new();
-    for n in &report.notes {
-        let _ = writeln!(o, "note: {n}");
-    }
+    let mut o = notes(report.notes);
     let _ = writeln!(
         o,
         "Installed \"{}\" as {} ({})",
@@ -126,7 +145,28 @@ fn convert(args: &ConvertArgs) -> Result<String> {
         report.installed.slug,
         report.path.display()
     );
+    Ok((o, report.installed.slug))
+}
+
+fn target() -> Result<Target> {
+    let dirs = Dirs::from_env()?;
+    Ok(Target {
+        home: paths::home_dir()?,
+        icons: dirs.icons,
+        state: dirs.state,
+    })
+}
+
+fn apply(args: &ConvertArgs, size: u32) -> Result<String> {
+    let (mut o, slug) = build(args)?;
+    let n = apply::apply(&target()?, &apply::System, Desktop::detect(), &slug, size)?;
+    o.push_str(&notes(n));
+    let _ = writeln!(o, "Applied {slug} at size {size}.");
     Ok(o)
+}
+
+fn notes(notes: Vec<String>) -> String {
+    notes.iter().map(|n| format!("note: {n}\n")).collect()
 }
 
 fn list(catalog: &Catalog, json: bool) -> String {

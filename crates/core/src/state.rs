@@ -11,6 +11,12 @@ use crate::error::{Error, Result};
 pub struct State {
     #[serde(default)]
     pub installed: Vec<Installed>,
+    /// The theme `apply` made active, if any.
+    #[serde(default)]
+    pub applied: Option<crate::apply::Applied>,
+    /// Settings from before the first `apply`, for `reset`.
+    #[serde(default)]
+    pub previous: Option<crate::apply::Previous>,
 }
 
 /// One theme we built.
