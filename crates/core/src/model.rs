@@ -242,7 +242,8 @@ pub struct Reactive {
 impl Skin {
     /// Parse `.curskin` bytes. The caller is responsible for the file size limit.
     pub fn parse(bytes: &[u8]) -> Result<Self> {
-        let raw = proto::CursorSkin::decode(bytes)
+        let bytes = proto::drop_mismatched_fields(bytes);
+        let raw = proto::CursorSkin::decode(&*bytes)
             .map_err(|e| Error::Invalid(format!("not a .curskin file: {e}")))?;
         Self::from_proto(raw)
     }
@@ -656,6 +657,17 @@ pub(crate) mod tests {
             Skin::parse(&raw.encode_to_vec()),
             Err(Error::Limit(_))
         ));
+    }
+
+    #[test]
+    fn tolerates_stray_field_with_wrong_wire_type() {
+        // Shaped like the built-in Duck skin: field 7 appears as the float
+        // global_scale AND as a varint left over from an older schema.
+        let mut bytes = skin_with(vec![("ARROW", img_pointer(vec![1]))]).encode_to_vec();
+        bytes.extend_from_slice(&[0x3d, 0, 0, 0x40, 0x40]); // 7: fixed32 3.0
+        bytes.extend_from_slice(&[0x38, 0x08]); // 7: varint 8
+        let skin = Skin::parse(&bytes).expect("parse");
+        assert_eq!(skin.global_scale, 3.0);
     }
 
     #[test]

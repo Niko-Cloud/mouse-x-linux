@@ -8,6 +8,7 @@
 //!
 //! Only `model.rs` touches these types; the rest of the crate uses the typed model.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 #[derive(Clone, PartialEq, prost::Message)]
@@ -228,4 +229,78 @@ pub enum AnchorPoint {
     BottomLeft = 6,
     Bottom = 7,
     BottomRight = 8,
+}
+
+/// Wire type each top-level `CursorSkin` field must have (0 varint,
+/// 2 length-delimited, 5 fixed32).
+fn expected_wire_type(field: u64) -> Option<u8> {
+    match field {
+        1 | 2 | 3 | 5 | 8 | 9 | 10 => Some(2),
+        4 | 6 | 11 => Some(0),
+        7 => Some(5),
+        _ => None,
+    }
+}
+
+/// Remove top-level fields whose wire type does not match the schema.
+///
+/// Google's protobuf parser skips such fields as unknown; prost rejects the
+/// whole message. The built-in Duck skin has field 7 twice (a float and a
+/// stray varint from an older schema), so without this it would not load.
+/// Returns the input unchanged (no copy) when nothing needs removing, and
+/// also when the bytes are malformed, so prost reports the real error.
+pub fn drop_mismatched_fields(bytes: &[u8]) -> Cow<'_, [u8]> {
+    let mut keep: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut dropped = false;
+    let mut pos = 0;
+    while pos < bytes.len() {
+        let start = pos;
+        let Some(key) = read_varint(bytes, &mut pos) else {
+            return Cow::Borrowed(bytes);
+        };
+        let wire = (key & 7) as u8;
+        let len = match wire {
+            0 => match read_varint(bytes, &mut pos) {
+                Some(_) => 0,
+                None => return Cow::Borrowed(bytes),
+            },
+            1 => 8,
+            2 => match read_varint(bytes, &mut pos).and_then(|l| usize::try_from(l).ok()) {
+                Some(l) => l,
+                None => return Cow::Borrowed(bytes),
+            },
+            5 => 4,
+            _ => return Cow::Borrowed(bytes),
+        };
+        pos = match pos.checked_add(len) {
+            Some(end) if end <= bytes.len() => end,
+            _ => return Cow::Borrowed(bytes),
+        };
+        if expected_wire_type(key >> 3).is_some_and(|w| w != wire) {
+            dropped = true;
+        } else {
+            keep.push(start..pos);
+        }
+    }
+    if !dropped {
+        return Cow::Borrowed(bytes);
+    }
+    let mut out = Vec::with_capacity(bytes.len());
+    for r in keep {
+        out.extend_from_slice(&bytes[r]);
+    }
+    Cow::Owned(out)
+}
+
+fn read_varint(bytes: &[u8], pos: &mut usize) -> Option<u64> {
+    let mut v: u64 = 0;
+    for shift in (0..64).step_by(7) {
+        let b = *bytes.get(*pos)?;
+        *pos += 1;
+        v |= u64::from(b & 0x7f) << shift;
+        if b & 0x80 == 0 {
+            return Some(v);
+        }
+    }
+    None
 }

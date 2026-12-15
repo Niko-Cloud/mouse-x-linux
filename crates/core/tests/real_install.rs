@@ -48,3 +48,28 @@ fn truncated_real_avif_fails_cleanly() {
         let _ = decode_avif(&bytes[..cut]);
     }
 }
+
+#[test]
+fn builtin_skins_come_from_the_exe() {
+    if !enabled() {
+        return;
+    }
+    let catalog = Catalog::discover(&paths::home_dir().expect("home")).expect("install");
+    let duck = catalog.find("builtin:Duck").expect("Duck listed");
+    let skin = duck.load().expect("Duck parses despite its stray field");
+    assert_eq!(skin.name, "Ducky");
+    assert_eq!(skin.global_scale, 3.0);
+    assert!(matches!(
+        skin.variants[0].pointers[&PointerState::Arrow].data,
+        PointerData::Gif(_)
+    ));
+    let punk = catalog
+        .find("builtin:CyberspacePunk")
+        .expect("listed")
+        .load()
+        .expect("parse");
+    assert!(matches!(
+        punk.variants[0].pointers[&PointerState::Arrow].data,
+        PointerData::Reactive(_)
+    ));
+}

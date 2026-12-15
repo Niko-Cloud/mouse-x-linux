@@ -7,6 +7,7 @@
 
 pub mod actions;
 pub mod apply;
+pub mod builtin;
 pub mod catalog;
 pub mod convert;
 pub mod decode;

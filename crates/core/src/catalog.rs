@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::error::{Error, Result};
 use crate::model::Skin;
@@ -12,20 +13,31 @@ use crate::steam::{self, Install};
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SkinId {
     Workshop(u64),
+    /// File name in the exe's /skins/ folder, e.g. "Duck".
+    Builtin(String),
 }
 
 impl fmt::Display for SkinId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SkinId::Workshop(id) => write!(f, "{id}"),
+            SkinId::Builtin(name) => write!(f, "builtin:{name}"),
         }
     }
+}
+
+/// Where an entry's bytes come from.
+#[derive(Clone, Debug)]
+pub enum Source {
+    File(PathBuf),
+    /// Built-in skins only ever live in memory.
+    Memory(Arc<Vec<u8>>),
 }
 
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub id: SkinId,
-    pub path: PathBuf,
+    pub source: Source,
     /// Name stored inside the skin file (may be empty).
     pub name: String,
 }
@@ -41,12 +53,15 @@ impl Entry {
     }
 
     pub fn load(&self) -> Result<Skin> {
-        Skin::load(&self.path)
+        Skin::parse(&self.read_bytes()?)
     }
 
     /// Raw skin bytes (size-limited), for hashing and parsing.
     pub fn read_bytes(&self) -> Result<Vec<u8>> {
-        crate::error::read_limited(&self.path, crate::limits::MAX_SKIN_BYTES)
+        match &self.source {
+            Source::File(path) => crate::error::read_limited(path, crate::limits::MAX_SKIN_BYTES),
+            Source::Memory(bytes) => Ok(bytes.as_ref().clone()),
+        }
     }
 }
 
@@ -72,18 +87,54 @@ impl Catalog {
                 };
                 Entry {
                     id: SkinId::Workshop(item.id),
-                    path: item.path,
+                    source: Source::File(item.path),
                     name,
                 }
             })
-            .collect();
-        Ok(Catalog { install, entries })
+            .collect::<Vec<_>>();
+        let mut catalog = Catalog { install, entries };
+        catalog.add_builtins();
+        Ok(catalog)
+    }
+
+    /// Built-in skins from the user's own exe. A failure only loses the
+    /// built-ins, never the Workshop list.
+    fn add_builtins(&mut self) {
+        let exe =
+            match crate::error::read_limited(&self.install.core_exe, crate::builtin::MAX_EXE_BYTES)
+            {
+                Ok(b) => b,
+                Err(e) => {
+                    tracing::warn!("built-in skins unavailable: {e}");
+                    return;
+                }
+            };
+        match crate::builtin::extract(&exe) {
+            Ok(files) => {
+                for f in files {
+                    let name = Skin::parse(&f.bytes).map(|s| s.name).unwrap_or_default();
+                    self.entries.push(Entry {
+                        id: SkinId::Builtin(f.name),
+                        source: Source::Memory(Arc::new(f.bytes)),
+                        name,
+                    });
+                }
+            }
+            Err(e) => tracing::warn!("{e}"),
+        }
     }
 
     /// Resolve a `<skin>` argument: Workshop id, then exact name
     /// (case-insensitive), then a unique substring of a name.
     pub fn find(&self, query: &str) -> Result<&Entry> {
         let q = query.trim();
+        if let Some(name) = q.strip_prefix("builtin:") {
+            return self
+                .entries
+                .iter()
+                .find(|e| matches!(&e.id, SkinId::Builtin(n) if n.eq_ignore_ascii_case(name)))
+                .ok_or_else(|| Error::Other(format!("no built-in skin {name:?}")));
+        }
         if let Ok(id) = q.parse::<u64>() {
             return self
                 .entries
@@ -140,7 +191,7 @@ mod tests {
                 .iter()
                 .map(|(id, n)| Entry {
                     id: SkinId::Workshop(*id),
-                    path: PathBuf::new(),
+                    source: Source::File(PathBuf::new()),
                     name: (*n).into(),
                 })
                 .collect(),
@@ -160,5 +211,18 @@ mod tests {
         assert!(c.find("nothing").is_err());
         assert!(c.find("99").is_err());
         assert_eq!(c.find("3").expect("unnamed by id").display_name(), "3");
+
+        let mut c = c;
+        c.entries.push(Entry {
+            id: SkinId::Builtin("Duck".into()),
+            source: Source::Memory(Arc::new(Vec::new())),
+            name: "Ducky".into(),
+        });
+        assert_eq!(c.find("builtin:duck").expect("builtin").name, "Ducky");
+        assert_eq!(
+            c.find("ducky").expect("by name").id.to_string(),
+            "builtin:Duck"
+        );
+        assert!(c.find("builtin:nope").is_err());
     }
 }
