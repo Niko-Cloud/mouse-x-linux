@@ -12,6 +12,7 @@ pub mod limits;
 pub mod model;
 pub mod paths;
 mod proto;
+pub mod render;
 pub mod steam;
 
 pub use catalog::{Catalog, Entry, SkinId};
