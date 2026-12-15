@@ -5,10 +5,14 @@
 //! `unsafe` outside the libavif wrapper.
 #![deny(unsafe_code)]
 
+pub mod catalog;
 pub mod error;
 pub mod limits;
 pub mod model;
+pub mod paths;
 mod proto;
+pub mod steam;
 
+pub use catalog::{Catalog, Entry, SkinId};
 pub use error::{Error, Result};
 pub use model::{PointerData, PointerState, Skin};

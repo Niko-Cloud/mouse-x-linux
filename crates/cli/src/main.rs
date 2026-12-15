@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::{ArgAction, Parser, Subcommand};
-use mousex_core::{PointerData, Skin};
+use mousex_core::{Catalog, PointerData, Skin, paths};
 
 /// Use your Mouse X cursor skins on Linux (unofficial).
 #[derive(Parser)]
@@ -22,10 +22,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// List the skins you own.
+    List {
+        /// Print JSON instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
     /// Show a skin's variants, states and pointer types.
     Info {
-        /// Path to a .curskin file.
-        skin: PathBuf,
+        /// Workshop id, name, or a path to a .curskin file.
+        skin: String,
     },
 }
 
@@ -49,9 +55,44 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     init_logging(cli.verbose);
     match cli.cmd {
-        Cmd::Info { skin } => print(&info(&Skin::load(&skin)?)),
+        Cmd::List { json } => print(&list(&catalog()?, json)),
+        Cmd::Info { skin } => print(&info(&load_skin(&skin)?)),
     }
     Ok(())
+}
+
+fn catalog() -> Result<Catalog> {
+    Ok(Catalog::discover(&paths::home_dir()?)?)
+}
+
+/// A `<skin>` argument that names an existing .curskin file is read directly;
+/// anything else is looked up in the catalog.
+fn load_skin(query: &str) -> Result<Skin> {
+    let path = PathBuf::from(query);
+    if path.extension().is_some_and(|e| e == "curskin") && path.is_file() {
+        return Ok(Skin::load(&path)?);
+    }
+    Ok(catalog()?.find(query)?.load()?)
+}
+
+fn list(catalog: &Catalog, json: bool) -> String {
+    let mut o = String::new();
+    if json {
+        let items: Vec<_> = catalog
+            .entries
+            .iter()
+            .map(|e| serde_json::json!({ "id": e.id.to_string(), "name": e.display_name() }))
+            .collect();
+        let _ = writeln!(o, "{}", serde_json::Value::Array(items));
+        return o;
+    }
+    if catalog.entries.is_empty() {
+        o.push_str("No skins found. Subscribe to skins on the Steam Workshop.\n");
+    }
+    for e in &catalog.entries {
+        let _ = writeln!(o, "{:<14} {}", e.id, e.display_name());
+    }
+    o
 }
 
 /// Write command output in one go. A closed pipe (`| head`) is not an error.
