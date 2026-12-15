@@ -1,7 +1,12 @@
 //! `mousex-linux`: command line front end for mousex-core.
 
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::path::PathBuf;
+
 use anyhow::Result;
 use clap::{ArgAction, Parser, Subcommand};
+use mousex_core::{PointerData, Skin};
 
 /// Use your Mouse X cursor skins on Linux (unofficial).
 #[derive(Parser)]
@@ -17,8 +22,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Print the version and exit (placeholder until real commands land).
-    Version,
+    /// Show a skin's variants, states and pointer types.
+    Info {
+        /// Path to a .curskin file.
+        skin: PathBuf,
+    },
 }
 
 fn init_logging(verbose: u8) {
@@ -41,7 +49,51 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     init_logging(cli.verbose);
     match cli.cmd {
-        Cmd::Version => println!("mousex-linux {}", env!("CARGO_PKG_VERSION")),
+        Cmd::Info { skin } => print(&info(&Skin::load(&skin)?)),
     }
     Ok(())
+}
+
+/// Write command output in one go. A closed pipe (`| head`) is not an error.
+fn print(text: &str) {
+    let mut out = std::io::stdout().lock();
+    if let Err(e) = out.write_all(text.as_bytes()).and_then(|()| out.flush())
+        && e.kind() != std::io::ErrorKind::BrokenPipe
+    {
+        eprintln!("error writing output: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn info(skin: &Skin) -> String {
+    let mut o = String::new();
+    let _ = writeln!(o, "{}", skin.name);
+    if !skin.author.is_empty() {
+        let _ = writeln!(o, "  author:        {}", skin.author);
+    }
+    let _ = writeln!(o, "  locked:        {}", skin.locked);
+    let _ = writeln!(o, "  anti-aliasing: {}", skin.anti_aliasing);
+    let _ = writeln!(o, "  global scale:  {}", skin.global_scale);
+    for (i, v) in skin.variants.iter().enumerate() {
+        let _ = writeln!(o, "  variant {i}: {} ({} states)", v.name, v.pointers.len());
+        for (state, p) in &v.pointers {
+            let extra = match &p.data {
+                PointerData::Composite(layers) => format!(" ({} layers)", layers.len()),
+                PointerData::Reactive(r) => match &r.idle_loop {
+                    Some(idle) => format!(" (idle: {})", idle.data.kind()),
+                    None => " (no idle loop)".into(),
+                },
+                _ => String::new(),
+            };
+            let _ = writeln!(
+                o,
+                "    {:<16} {}{extra}  hotspot ({:.2}, {:.2})",
+                state.key(),
+                p.data.kind(),
+                p.hotspot.0,
+                p.hotspot.1
+            );
+        }
+    }
+    o
 }

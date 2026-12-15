@@ -1,0 +1,128 @@
+// Reconstructed from the descriptor embedded in Mouse X 1.5.6 (cursorqt_core.exe),
+// for interoperability only.
+// The Rust types in crates/core/src/proto.rs are written by hand to match this file.
+syntax = "proto3";
+package CursorProtoBuf;
+
+message Vector2 { float x = 1; float y = 2; }
+message Vector3 { float x = 1; float y = 2; float z = 3; }
+
+message PointerImg { bytes data = 1; }
+message PointerGif { bytes data = 1; }
+message PointerSvg { string data = 1; }
+
+enum PointerDataType {
+  PDT_INVALID = 0; PDT_IMG = 1; PDT_GIF = 2; PDT_SVG = 3;
+  PDT_PROCEDURAL_BOUNCYBALL = 4; PDT_AVIF = 5; PDT_COMPOSITE = 6; PDT_REACTIVE = 7;
+}
+enum CompositionMode {
+  CM_NORMAL = 0; CM_ADD = 1; CM_MULTIPLY = 2; CM_SCREEN = 3; CM_OVERLAY = 4;
+  CM_DARKEN = 5; CM_LIGHTEN = 6; CM_COLOR_DODGE = 7; CM_COLOR_BURN = 8;
+  CM_HARD_LIGHT = 9; CM_SOFT_LIGHT = 10; CM_DIFFERENCE = 11;
+}
+enum AnchorPoint {
+  AP_TOPLEFT = 0; AP_TOP = 1; AP_TOPRIGHT = 2; AP_LEFT = 3; AP_CENTER = 4;
+  AP_RIGHT = 5; AP_BOTTOMLEFT = 6; AP_BOTTOM = 7; AP_BOTTOMRIGHT = 8;
+}
+enum ReactivePointerEvent {
+  EVT_INVALID = 0; EVT_IDLE = 1; EVT_MOVE_NORTH = 2; EVT_MOVE_NORTHEAST = 3;
+  EVT_MOVE_EAST = 4; EVT_MOVE_SOUTHEAST = 5; EVT_MOVE_SOUTH = 6;
+  EVT_MOVE_SOUTHWEST = 7; EVT_MOVE_WEST = 8; EVT_MOVE_NORTHWEST = 9;
+  EVT_MOUSEBUTTON = 10;
+}
+enum ReactivePointerStage {
+  STAGE_INVALID = 0; STAGE_INTRO = 1; STAGE_LOOP = 2; STAGE_OUTRO = 3; STAGE_REST = 4;
+}
+enum UserPropType {
+  UPT_INVALID = 0; UPT_COLOR = 1; UPT_SLIDER = 2; UPT_CHECKBOX = 3;
+  UPT_COMBOBOX = 4; UPT_SPINBOX = 5;
+}
+
+message CompositePointerLayer {
+  string layerName = 1;
+  Pointer data = 2;
+  Vector2 pos = 3;                  // normalized position of the anchor on the canvas
+  float scale = 4;                  // percent
+  float opacity = 5;                // percent
+  Vector3 tint = 6;
+  CompositionMode tintCompositionMode = 7;
+  CompositionMode compositionMode = 8;
+  AnchorPoint anchor_point = 9;
+  string scale_userprop = 10;
+  string opacity_userprop = 11;
+  string tint_userprop = 12;
+  float tint_alpha_threshold = 13;
+  bool hidden = 14;
+  string hidden_userprop = 15;
+}
+message CompositePointer { repeated CompositePointerLayer layers = 1; }
+
+// Map keys are enum NAMES as text in real files ("EVT_IDLE", "STAGE_LOOP").
+message ReactivePointerSequence { map<string, Pointer> stages = 1; }
+message ReactivePointer {
+  map<string, ReactivePointerSequence> events = 1;
+  bool always_restart_animations = 2;
+}
+
+message Pointer {
+  bytes data = 1;
+  PointerDataType type = 2;
+  Vector2 hotspot_pos = 3;          // normalized 0..1
+  float scale = 4;
+  bool __do_not_use__ = 5;
+  optional CompositePointer data_composite = 6;
+  optional ReactivePointer data_reactive = 7;
+}
+
+message Variant {
+  string name = 1;
+  string description = 2;
+  map<string, Pointer> pointers = 4; // key: "ARROW", "IBEAM", ...
+  string variant_preview = 5;
+}
+
+message UserPropColor { string default_value = 1; }
+message UserPropSlider {
+  float default_value = 1; float min = 2; float max = 3;
+  int32 decimal_places = 5; string suffix = 6;
+}
+message UserPropCheckbox { bool default_value = 1; }
+message UserPropCombobox {
+  message Inner { string display = 1; string value = 2; }
+  string default_value = 1;
+  repeated Inner values = 2;
+}
+message UserPropSpinbox { int32 default_value = 1; int32 min = 2; int32 max = 3; }
+message UserProp {
+  string title = 1;
+  string key = 2;                   // can be empty: match by title then
+  UserPropType type = 3;
+  oneof data {
+    UserPropColor color = 4;
+    UserPropSlider slider = 5;
+    UserPropCheckbox checkbox = 6;
+    UserPropCombobox combobox = 7;
+    UserPropSpinbox spinbox = 8;
+  }
+}
+message UserProps { repeated UserProp props = 1; }
+
+message ThumbnailConfig {
+  string col1 = 1; string col2 = 2;
+  optional bytes background_image = 3;
+  float thumb_scale = 4;
+}
+
+message CursorSkin {
+  repeated Variant variants = 1;
+  string name = 2;
+  string author = 3;
+  bool padlock = 4;
+  string description = 5;
+  bool anti_aliasing = 6;
+  float global_scale = 7;
+  string __unused__1 = 8;
+  UserProps user_properties = 9;
+  ThumbnailConfig thumbnail_config = 10;
+  uint64 steamworks_last_publishedfileid = 11;
+}
