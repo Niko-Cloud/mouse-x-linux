@@ -74,8 +74,9 @@ pub fn convert(skin: &Skin, variant: &Variant, opts: &Options) -> Result<Output>
     }
     if out.cursors.is_empty() {
         return Err(Error::Unsupported(format!(
-            "no pointer of \"{}\" could be converted",
-            variant.name
+            "no pointer of \"{}\" could be converted ({})",
+            variant.name,
+            out.notes.join("; ")
         )));
     }
     Ok(out)
@@ -126,22 +127,13 @@ fn convert_pointer(
         _ => (pointer, pointer.hotspot),
     };
 
+    // Top-level SVG is re-rendered per size; everything else is decoded once.
     let source = match &data_ptr.data {
-        PointerData::Image(b) | PointerData::Gif(b) => {
-            Source::Raster(render::tidy(decode::decode_image(b)?, opts.max_frames))
-        }
-        PointerData::Avif(b) => {
-            Source::Raster(render::tidy(decode::decode_avif(b)?, opts.max_frames))
-        }
-        PointerData::Svg(s) => Source::Vector(Box::new(Svg::parse(s)?)),
-        PointerData::Composite(_) => {
-            return Err(Error::Unsupported("composite pointers (not yet)".into()));
-        }
-        PointerData::Reactive(_) => {
-            return Err(Error::Unsupported("nested reactive pointer".into()));
-        }
-        PointerData::Procedural => return Err(Error::Unsupported("procedural pointer".into())),
-        PointerData::Invalid => return Err(Error::Invalid("empty pointer".into())),
+        PointerData::Svg(text) => Source::Vector(Box::new(Svg::parse(text)?)),
+        _ => Source::Raster(render::tidy(
+            decode::decode_pointer(data_ptr, skin.anti_aliasing, 1)?,
+            opts.max_frames,
+        )),
     };
 
     let factor = if opts.respect_skin_scale {

@@ -4,6 +4,7 @@
 //! Hotspots stay normalized; the decoders never see them.
 
 mod avif;
+mod composite;
 mod raster;
 mod svg;
 
@@ -14,6 +15,7 @@ pub use resvg::tiny_skia::{IntSize, Pixmap};
 
 use crate::error::{Error, Result};
 use crate::limits;
+use crate::model::{Pointer, PointerData};
 
 /// One animation frame: premultiplied RGBA8 pixels and how long to show them.
 #[derive(Clone, Debug)]
@@ -44,6 +46,37 @@ impl Animation {
 
     pub fn height(&self) -> u32 {
         self.frames[0].pixmap.height()
+    }
+}
+
+/// Decode any pointer into frames at its natural size. SVG is rendered at
+/// its intrinsic size, composites are flattened, reactive pointers use
+/// their idle loop. Used for composite layers and for everything that is
+/// not a top-level SVG.
+pub fn decode_pointer(p: &Pointer, smooth: bool, depth: u32) -> Result<Animation> {
+    if depth > limits::MAX_DEPTH {
+        return Err(Error::Limit("pointers nested too deeply".into()));
+    }
+    match &p.data {
+        PointerData::Image(b) | PointerData::Gif(b) => decode_image(b),
+        PointerData::Avif(b) => decode_avif(b),
+        PointerData::Svg(text) => {
+            let svg = Svg::parse(text)?;
+            let (w, h) = svg.size();
+            let longest = (w.max(h).round() as u32).clamp(1, limits::MAX_IMAGE_SIDE);
+            svg.render(longest)
+        }
+        PointerData::Composite(layers) => {
+            composite::flatten(layers, smooth, &|lp| decode_pointer(lp, smooth, depth + 1))
+        }
+        PointerData::Reactive(r) => match &r.idle_loop {
+            Some(idle) => decode_pointer(idle, smooth, depth + 1),
+            None => Err(Error::Unsupported(
+                "reactive pointer without idle loop".into(),
+            )),
+        },
+        PointerData::Procedural => Err(Error::Unsupported("procedural pointer".into())),
+        PointerData::Invalid => Err(Error::Invalid("empty pointer".into())),
     }
 }
 

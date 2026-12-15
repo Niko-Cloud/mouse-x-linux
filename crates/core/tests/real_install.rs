@@ -73,3 +73,26 @@ fn builtin_skins_come_from_the_exe() {
         PointerData::Reactive(_)
     ));
 }
+
+#[test]
+fn every_skin_converts_except_procedural() {
+    if !enabled() {
+        return;
+    }
+    use mousex_core::convert::{Options, convert};
+    let catalog = Catalog::discover(&paths::home_dir().expect("home")).expect("install");
+    for entry in &catalog.entries {
+        let skin = entry.load().expect("parse");
+        let result = convert(&skin, &skin.variants[0], &Options::default());
+        if entry.id.to_string() == "builtin:Bouncy" {
+            assert!(result.is_err(), "Bouncy is procedural");
+        } else {
+            let out = result.unwrap_or_else(|e| panic!("{}: {e}", entry.id));
+            assert!(
+                out.cursors.contains_key(&PointerState::Arrow),
+                "{}",
+                entry.id
+            );
+        }
+    }
+}
