@@ -3,6 +3,7 @@
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Result;
 use clap::{ArgAction, Parser, Subcommand};
@@ -20,6 +21,10 @@ struct Cli {
     /// More output (-v info, -vv debug). RUST_LOG overrides this.
     #[arg(short, long, global = true, action = ArgAction::Count)]
     verbose: u8,
+
+    /// Never use the network (Workshop titles come from the cache only).
+    #[arg(long, global = true)]
+    offline: bool,
 
     #[command(subcommand)]
     cmd: Cmd,
@@ -124,6 +129,8 @@ fn init_logging(verbose: u8) {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     init_logging(cli.verbose);
+    let offline = cli.offline || std::env::var_os("MOUSEX_OFFLINE").is_some_and(|v| v == "1");
+    OFFLINE.store(offline, Ordering::Relaxed);
     match cli.cmd {
         Cmd::List { json } => print(&list(&catalog()?, json)),
         Cmd::Convert(args) => print(&convert(&args)?),
@@ -139,8 +146,13 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+/// Set once from `--offline` or `MOUSEX_OFFLINE=1`.
+static OFFLINE: AtomicBool = AtomicBool::new(false);
+
 fn catalog() -> Result<Catalog> {
-    Ok(Catalog::discover(&paths::home_dir()?)?)
+    let mut c = Catalog::discover(&paths::home_dir()?)?;
+    c.load_titles(&paths::cache_dir()?, !OFFLINE.load(Ordering::Relaxed));
+    Ok(c)
 }
 
 /// A `<skin>` argument that names an existing .curskin file is read directly;

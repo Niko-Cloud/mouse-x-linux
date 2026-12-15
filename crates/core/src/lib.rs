@@ -13,6 +13,7 @@ pub mod convert;
 pub mod decode;
 pub mod error;
 pub mod limits;
+pub mod meta;
 pub mod model;
 pub mod niri;
 pub mod paths;

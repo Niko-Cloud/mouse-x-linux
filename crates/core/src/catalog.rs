@@ -40,11 +40,16 @@ pub struct Entry {
     pub source: Source,
     /// Name stored inside the skin file (may be empty).
     pub name: String,
+    /// Workshop title from Steam, when known.
+    pub title: Option<String>,
 }
 
 impl Entry {
     /// Best human name we have.
     pub fn display_name(&self) -> String {
+        if let Some(t) = &self.title {
+            return t.clone();
+        }
         if self.name.trim().is_empty() {
             self.id.to_string()
         } else {
@@ -89,6 +94,7 @@ impl Catalog {
                     id: SkinId::Workshop(item.id),
                     source: Source::File(item.path),
                     name,
+                    title: None,
                 }
             })
             .collect::<Vec<_>>();
@@ -117,10 +123,44 @@ impl Catalog {
                         id: SkinId::Builtin(f.name),
                         source: Source::Memory(Arc::new(f.bytes)),
                         name,
+                        title: None,
                     });
                 }
             }
             Err(e) => tracing::warn!("{e}"),
+        }
+    }
+
+    /// Workshop ids in the catalog.
+    pub fn workshop_ids(&self) -> Vec<u64> {
+        self.entries
+            .iter()
+            .filter_map(|e| match e.id {
+                SkinId::Workshop(id) => Some(id),
+                SkinId::Builtin(_) => None,
+            })
+            .collect()
+    }
+
+    /// Fill in Workshop titles. With `online`, refresh the cache from the
+    /// Steam Web API when it is stale; a network failure only logs a warning.
+    pub fn load_titles(&mut self, cache_dir: &Path, online: bool) {
+        let mut cache = crate::meta::Cache::load(cache_dir);
+        let ids = self.workshop_ids();
+        if online && cache.needs_refresh(&ids) {
+            match cache.refresh(&ids) {
+                Ok(()) => {
+                    if let Err(e) = cache.save(cache_dir) {
+                        tracing::warn!("cannot save title cache: {e}");
+                    }
+                }
+                Err(e) => tracing::warn!("{e}; using cached titles"),
+            }
+        }
+        for e in &mut self.entries {
+            if let SkinId::Workshop(id) = e.id {
+                e.title = cache.title(id).map(str::to_string);
+            }
         }
     }
 
@@ -193,6 +233,7 @@ mod tests {
                     id: SkinId::Workshop(*id),
                     source: Source::File(PathBuf::new()),
                     name: (*n).into(),
+                    title: None,
                 })
                 .collect(),
         }
@@ -217,6 +258,7 @@ mod tests {
             id: SkinId::Builtin("Duck".into()),
             source: Source::Memory(Arc::new(Vec::new())),
             name: "Ducky".into(),
+            title: None,
         });
         assert_eq!(c.find("builtin:duck").expect("builtin").name, "Ducky");
         assert_eq!(

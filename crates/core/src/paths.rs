@@ -30,3 +30,8 @@ pub fn icons_dir() -> Result<PathBuf> {
 pub fn state_dir() -> Result<PathBuf> {
     Ok(xdg("XDG_STATE_HOME", ".local/state")?.join("mousex-linux"))
 }
+
+/// `~/.cache/mousex-linux`: Workshop title cache.
+pub fn cache_dir() -> Result<PathBuf> {
+    Ok(xdg("XDG_CACHE_HOME", ".cache")?.join("mousex-linux"))
+}
