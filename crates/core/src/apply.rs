@@ -99,6 +99,8 @@ pub struct Target {
     pub home: PathBuf,
     pub icons: PathBuf,
     pub state: PathBuf,
+    /// Set when niri is running and its config was found.
+    pub niri: Option<crate::niri::Niri>,
 }
 
 impl Target {
@@ -155,6 +157,15 @@ pub fn apply(
     for (prog, args) in &steps {
         if let Err(e) = exec.run(prog, args) {
             notes.push(e.to_string());
+        }
+    }
+    if let Some(niri) = &t.niri {
+        match niri.update(slug, size) {
+            Ok(true) => {}
+            Ok(false) => notes.push(
+                "niri: run `mousex-linux niri apply` once to let niri use mousex themes".into(),
+            ),
+            Err(e) => notes.push(format!("niri: {e}")),
         }
     }
     let env_theme = format!("XCURSOR_THEME={ACTIVE}");
@@ -239,6 +250,15 @@ pub fn reset(t: &Target, exec: &dyn Exec, desk: Desktop) -> Result<Vec<String>> 
         && let Some(k) = &prev.kde_theme
     {
         run("plasma-apply-cursortheme", &[k]);
+    }
+
+    if let Some(niri) = &t.niri
+        && niri.enabled()
+    {
+        match niri.restore(exec, None) {
+            Ok(n) => notes.extend(n.into_iter().map(|n| format!("niri: {n}"))),
+            Err(e) => notes.push(format!("niri: {e}")),
+        }
     }
 
     let file = t.icons_default();
@@ -367,6 +387,7 @@ mod tests {
             home: dir.path().to_path_buf(),
             icons: dir.path().join(".local/share/icons"),
             state: dir.path().join(".local/state/mousex-linux"),
+            niri: None,
         };
         for slug in ["mousex-a-1", "mousex-b-2"] {
             std::fs::create_dir_all(t.icons.join(slug)).expect("theme");

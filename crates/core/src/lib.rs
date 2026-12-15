@@ -13,6 +13,7 @@ pub mod decode;
 pub mod error;
 pub mod limits;
 pub mod model;
+pub mod niri;
 pub mod paths;
 mod proto;
 pub mod render;

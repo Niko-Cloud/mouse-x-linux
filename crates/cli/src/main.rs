@@ -9,6 +9,8 @@ use clap::{ArgAction, Parser, Subcommand};
 use mousex_core::actions::{self, BuildRequest, Dirs};
 use mousex_core::apply::{self, Desktop, Target};
 use mousex_core::convert::{DEFAULT_SIZES, Options};
+use mousex_core::niri::Niri;
+use mousex_core::state::State;
 use mousex_core::{Catalog, PointerData, Skin, limits, paths};
 
 /// Use your Mouse X cursor skins on Linux (unofficial).
@@ -43,10 +45,32 @@ enum Cmd {
     },
     /// Restore the cursor settings you had before the first `apply`.
     Reset,
+    /// Opt-in niri config integration (never done implicitly).
+    #[command(subcommand)]
+    Niri(NiriCmd),
     /// Show a skin's variants, states and pointer types.
     Info {
         /// Workshop id, name, or a path to a .curskin file.
         skin: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum NiriCmd {
+    /// Print the cursor block for the active theme, to paste yourself.
+    Show,
+    /// Add `include "mousex.kdl"` to config.kdl (backed up and validated first).
+    Apply {
+        /// Do not ask for confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List config.kdl backups, newest first.
+    Backups,
+    /// Remove our include line, or restore a named backup.
+    Restore {
+        /// Backup name from `niri backups`.
+        backup: Option<String>,
     },
 }
 
@@ -109,6 +133,7 @@ fn main() -> Result<()> {
             &apply::System,
             Desktop::detect(),
         )?)),
+        Cmd::Niri(cmd) => print(&niri(cmd)?),
         Cmd::Info { skin } => print(&info(&load_skin(&skin)?)),
     }
     Ok(())
@@ -150,11 +175,65 @@ fn build(args: &ConvertArgs) -> Result<(String, String)> {
 
 fn target() -> Result<Target> {
     let dirs = Dirs::from_env()?;
+    let home = paths::home_dir()?;
+    let niri = if Desktop::detect().niri {
+        Niri::locate(&home, &dirs.state).ok()
+    } else {
+        None
+    };
     Ok(Target {
-        home: paths::home_dir()?,
+        home,
         icons: dirs.icons,
         state: dirs.state,
+        niri,
     })
+}
+
+fn niri(cmd: NiriCmd) -> Result<String> {
+    let dirs = Dirs::from_env()?;
+    let niri = Niri::locate(&paths::home_dir()?, &dirs.state)?;
+    let active = || -> Result<apply::Applied> {
+        State::load(&dirs.state)?.applied.ok_or_else(|| {
+            anyhow::anyhow!("nothing applied yet; run `mousex-linux apply <skin>` first")
+        })
+    };
+    Ok(match cmd {
+        NiriCmd::Show => {
+            let a = active()?;
+            mousex_core::niri::snippet(&a.slug, a.size)
+        }
+        NiriCmd::Apply { yes } => {
+            let a = active()?;
+            if let Some(lines) = niri.planned_change()? {
+                eprintln!(
+                    "This appends to {}:\n\n{lines}\n\nand writes {} (a backup is made first).",
+                    niri.config.display(),
+                    niri.our_file().display()
+                );
+                if !yes && !confirm("Continue?")? {
+                    return Ok("Cancelled, nothing changed.\n".into());
+                }
+            }
+            notes(niri.enable(&apply::System, &a.slug, a.size)?)
+        }
+        NiriCmd::Backups => {
+            let list = niri.list_backups();
+            if list.is_empty() {
+                "No backups.\n".into()
+            } else {
+                list.iter().map(|b| format!("{b}\n")).collect()
+            }
+        }
+        NiriCmd::Restore { backup } => notes(niri.restore(&apply::System, backup.as_deref())?),
+    })
+}
+
+/// Ask a yes/no question on the terminal; anything but y/yes is "no".
+fn confirm(question: &str) -> Result<bool> {
+    eprint!("{question} [y/N] ");
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
 }
 
 fn apply(args: &ConvertArgs, size: u32) -> Result<String> {
