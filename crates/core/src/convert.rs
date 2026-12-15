@@ -109,33 +109,7 @@ fn convert_pointer(
     opts: &Options,
     notes: &mut Vec<String>,
 ) -> Result<Vec<u8>> {
-    // Reactive: use the idle loop's image with the outer pointer's hotspot.
-    let (data_ptr, hotspot) = match &pointer.data {
-        PointerData::Reactive(r) => {
-            if !r.dropped_events.is_empty() {
-                notes.push(format!(
-                    "reactive events not supported, idle animation only ({})",
-                    r.dropped_events.join(", ")
-                ));
-            }
-            let idle = r
-                .idle_loop
-                .as_deref()
-                .ok_or_else(|| Error::Unsupported("reactive pointer without idle loop".into()))?;
-            (idle, pointer.hotspot)
-        }
-        _ => (pointer, pointer.hotspot),
-    };
-
-    // Top-level SVG is re-rendered per size; everything else is decoded once.
-    let source = match &data_ptr.data {
-        PointerData::Svg(text) => Source::Vector(Box::new(Svg::parse(text)?)),
-        _ => Source::Raster(render::tidy(
-            decode::decode_pointer(data_ptr, skin.anti_aliasing, 1)?,
-            opts.max_frames,
-        )),
-    };
-
+    let (source, hotspot) = prepare(skin, pointer, opts.max_frames, notes)?;
     let factor = if opts.respect_skin_scale {
         skin.global_scale * pointer.scale
     } else {
@@ -154,6 +128,51 @@ fn convert_pointer(
         sized.push(SizedCursor { nominal, ..cursor });
     }
     xcursor::encode(&sized)
+}
+
+/// Resolve reactive pointers to their idle loop and decode the image once.
+/// Top-level SVG stays vector so every size is rendered sharp.
+fn prepare(
+    skin: &Skin,
+    pointer: &Pointer,
+    max_frames: usize,
+    notes: &mut Vec<String>,
+) -> Result<(Source, (f32, f32))> {
+    let data_ptr = match &pointer.data {
+        PointerData::Reactive(r) => {
+            if !r.dropped_events.is_empty() {
+                notes.push(format!(
+                    "reactive events not supported, idle animation only ({})",
+                    r.dropped_events.join(", ")
+                ));
+            }
+            r.idle_loop
+                .as_deref()
+                .ok_or_else(|| Error::Unsupported("reactive pointer without idle loop".into()))?
+        }
+        _ => pointer,
+    };
+    let source = match &data_ptr.data {
+        PointerData::Svg(text) => Source::Vector(Box::new(Svg::parse(text)?)),
+        _ => Source::Raster(render::tidy(
+            decode::decode_pointer(data_ptr, skin.anti_aliasing, 1)?,
+            max_frames,
+        )),
+    };
+    // A reactive pointer keeps the outer pointer's hotspot.
+    Ok((source, pointer.hotspot))
+}
+
+/// Render one pointer with its longer side at `longest` px, exactly as the
+/// converter would (same decoders, limits and frame tidying). For previews.
+pub fn preview(skin: &Skin, pointer: &Pointer, longest: u32) -> Result<SizedCursor> {
+    let longest = longest.clamp(1, limits::MAX_IMAGE_SIDE);
+    let (source, hotspot) = prepare(skin, pointer, limits::MAX_FRAMES, &mut Vec::new())?;
+    let smooth = skin.anti_aliasing;
+    match &source {
+        Source::Raster(anim) => render::fit(anim, longest, hotspot, smooth),
+        Source::Vector(svg) => render::fit(&svg.render(longest)?, longest, hotspot, smooth),
+    }
 }
 
 #[cfg(test)]
@@ -195,6 +214,14 @@ mod tests {
             vec![PointerState::Arrow]
         );
         assert_eq!(out.notes.len(), 2, "{:?}", out.notes);
+
+        let p = preview(&s, &s.variants[0].pointers[&PointerState::Arrow], 64).expect("preview");
+        assert_eq!(
+            (p.width, p.height),
+            (51, 64),
+            "longer side fitted, aspect kept"
+        );
+        assert!(preview(&s, &s.variants[0].pointers[&PointerState::Wait], 64).is_err());
 
         let images = xcursor::decode(&out.cursors[&PointerState::Arrow]).expect("xcursor");
         let got: Vec<_> = images

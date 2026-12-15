@@ -104,6 +104,24 @@ pub struct Target {
 }
 
 impl Target {
+    /// The real locations for the current user. niri is included only when
+    /// it is the running compositor and its config was found.
+    pub fn from_env() -> Result<Self> {
+        let dirs = crate::actions::Dirs::from_env()?;
+        let home = crate::paths::home_dir()?;
+        let niri = if Desktop::detect().niri {
+            crate::niri::Niri::locate(&home, &dirs.state).ok()
+        } else {
+            None
+        };
+        Ok(Target {
+            home,
+            icons: dirs.icons,
+            state: dirs.state,
+            niri,
+        })
+    }
+
     fn icons_default(&self) -> PathBuf {
         self.home.join(".icons/default/index.theme")
     }

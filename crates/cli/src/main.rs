@@ -218,19 +218,7 @@ fn build(args: &ConvertArgs) -> Result<(String, String)> {
 }
 
 fn target() -> Result<Target> {
-    let dirs = Dirs::from_env()?;
-    let home = paths::home_dir()?;
-    let niri = if Desktop::detect().niri {
-        Niri::locate(&home, &dirs.state).ok()
-    } else {
-        None
-    };
-    Ok(Target {
-        home,
-        icons: dirs.icons,
-        state: dirs.state,
-        niri,
-    })
+    Ok(Target::from_env()?)
 }
 
 fn niri(cmd: NiriCmd) -> Result<String> {
