@@ -1,0 +1,21 @@
+[package]
+name = "mousex-cli"
+description = "Use your Mouse X cursor skins on Linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mousex-linux"
+path = "src/main.rs"
+
+[dependencies]
+mousex-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true
