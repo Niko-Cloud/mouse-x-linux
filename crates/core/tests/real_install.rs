@@ -1,0 +1,50 @@
+//! Checks against the real Steam install on the developer's machine.
+//! Skipped unless MOUSEX_IT=1, because CI has no Mouse X (and must never have
+//! its files). Run with: MOUSEX_IT=1 cargo test -p mousex-core --test real_install
+
+use mousex_core::decode::decode_avif;
+use mousex_core::{Catalog, PointerData, PointerState, paths};
+
+fn enabled() -> bool {
+    std::env::var_os("MOUSEX_IT").is_some()
+}
+
+#[test]
+fn miku_arrow_is_8_frames_of_67ms() {
+    if !enabled() {
+        return;
+    }
+    let catalog = Catalog::discover(&paths::home_dir().expect("home")).expect("install");
+    let Ok(entry) = catalog.find("3744248196") else {
+        eprintln!("Workshop 3744248196 not subscribed; skipping");
+        return;
+    };
+    let skin = entry.load().expect("load");
+    let arrow = &skin.variants[0].pointers[&PointerState::Arrow];
+    let PointerData::Avif(bytes) = &arrow.data else {
+        panic!("expected AVIF");
+    };
+    let anim = decode_avif(bytes).expect("decode");
+    assert_eq!(anim.frames.len(), 8);
+    assert!(anim.frames.iter().all(|f| f.delay_ms == 67));
+    assert_eq!((anim.width(), anim.height()), (32, 32));
+}
+
+#[test]
+fn truncated_real_avif_fails_cleanly() {
+    if !enabled() {
+        return;
+    }
+    let catalog = Catalog::discover(&paths::home_dir().expect("home")).expect("install");
+    let Ok(entry) = catalog.find("3744248196") else {
+        return;
+    };
+    let skin = entry.load().expect("load");
+    let PointerData::Avif(bytes) = &skin.variants[0].pointers[&PointerState::Arrow].data else {
+        panic!("expected AVIF");
+    };
+    // libavif must reject every cut cleanly (no crash, no hang).
+    for cut in (0..bytes.len()).step_by(97) {
+        let _ = decode_avif(&bytes[..cut]);
+    }
+}

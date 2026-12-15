@@ -3,7 +3,10 @@
 //! Every decoder returns an [`Animation`] (one frame for still images).
 //! Hotspots stay normalized; the decoders never see them.
 
+mod avif;
 mod raster;
+
+pub use avif::decode_avif;
 
 pub use resvg::tiny_skia::{IntSize, Pixmap};
 
@@ -47,6 +50,7 @@ pub fn decode_image(bytes: &[u8]) -> Result<Animation> {
     match sniff(bytes) {
         Format::Png => raster::decode_png(bytes),
         Format::Gif => raster::decode_gif(bytes),
+        Format::Avif => avif::decode_avif(bytes),
         Format::Unknown => Err(Error::Unsupported(
             "image format (only PNG, GIF and AVIF are supported)".into(),
         )),
@@ -56,6 +60,7 @@ pub fn decode_image(bytes: &[u8]) -> Result<Animation> {
 enum Format {
     Png,
     Gif,
+    Avif,
     Unknown,
 }
 
@@ -64,6 +69,10 @@ fn sniff(bytes: &[u8]) -> Format {
         Format::Png
     } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
         Format::Gif
+    } else if bytes.get(4..8) == Some(b"ftyp")
+        && matches!(bytes.get(8..12), Some(b"avif" | b"avis"))
+    {
+        Format::Avif
     } else {
         Format::Unknown
     }
@@ -111,9 +120,14 @@ pub(crate) fn pixmap_from_rgba(mut rgba: Vec<u8>, width: u32, height: u32) -> Re
             }
         }
     }
+    pixmap_from_premultiplied(rgba, width, height)
+}
+
+/// Already premultiplied RGBA8 into a pixmap (checks the buffer length).
+pub(crate) fn pixmap_from_premultiplied(data: Vec<u8>, width: u32, height: u32) -> Result<Pixmap> {
     let size =
         IntSize::from_wh(width, height).ok_or_else(|| Error::Invalid("bad image size".into()))?;
-    Pixmap::from_vec(rgba, size).ok_or_else(|| Error::Invalid("bad pixel buffer".into()))
+    Pixmap::from_vec(data, size).ok_or_else(|| Error::Invalid("bad pixel buffer".into()))
 }
 
 #[cfg(test)]

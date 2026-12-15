@@ -25,6 +25,8 @@ keyvalues-parser = "0.2"
 blake3 = "1"
 rayon = "1"
 tempfile = "3"
+bindgen = { version = "0.73", default-features = false, features = ["runtime"] }
+pkg-config = "0.3"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
