@@ -5,7 +5,9 @@
 //! `unsafe` outside the libavif wrapper.
 #![deny(unsafe_code)]
 
+pub mod actions;
 pub mod catalog;
+pub mod convert;
 pub mod decode;
 pub mod error;
 pub mod limits;
@@ -13,7 +15,9 @@ pub mod model;
 pub mod paths;
 mod proto;
 pub mod render;
+pub mod state;
 pub mod steam;
+pub mod theme;
 pub mod xcursor;
 
 pub use catalog::{Catalog, Entry, SkinId};

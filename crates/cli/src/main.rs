@@ -6,7 +6,9 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::{ArgAction, Parser, Subcommand};
-use mousex_core::{Catalog, PointerData, Skin, paths};
+use mousex_core::actions::{self, BuildRequest, Dirs};
+use mousex_core::convert::{DEFAULT_SIZES, Options};
+use mousex_core::{Catalog, PointerData, Skin, limits, paths};
 
 /// Use your Mouse X cursor skins on Linux (unofficial).
 #[derive(Parser)]
@@ -28,11 +30,44 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
+    /// Convert a skin and install it as a cursor theme (without applying it).
+    Convert(ConvertArgs),
     /// Show a skin's variants, states and pointer types.
     Info {
         /// Workshop id, name, or a path to a .curskin file.
         skin: String,
     },
+}
+
+#[derive(clap::Args)]
+struct ConvertArgs {
+    /// Workshop id or name (see `list`).
+    skin: String,
+    /// Variant name or index.
+    #[arg(long)]
+    variant: Option<String>,
+    /// Cursor sizes to generate, comma separated.
+    #[arg(long, value_delimiter = ',', default_values_t = DEFAULT_SIZES.to_vec())]
+    sizes: Vec<u32>,
+    /// Most frames per cursor; longer animations are thinned out.
+    #[arg(long, default_value_t = limits::MAX_FRAMES)]
+    max_frames: usize,
+    /// Apply the skin's own scale factors (can make cursors much larger).
+    #[arg(long)]
+    respect_skin_scale: bool,
+}
+
+impl ConvertArgs {
+    fn request(&self) -> BuildRequest {
+        BuildRequest {
+            variant: self.variant.clone(),
+            options: Options {
+                sizes: self.sizes.clone(),
+                max_frames: self.max_frames,
+                respect_skin_scale: self.respect_skin_scale,
+            },
+        }
+    }
 }
 
 fn init_logging(verbose: u8) {
@@ -56,6 +91,7 @@ fn main() -> Result<()> {
     init_logging(cli.verbose);
     match cli.cmd {
         Cmd::List { json } => print(&list(&catalog()?, json)),
+        Cmd::Convert(args) => print(&convert(&args)?),
         Cmd::Info { skin } => print(&info(&load_skin(&skin)?)),
     }
     Ok(())
@@ -73,6 +109,24 @@ fn load_skin(query: &str) -> Result<Skin> {
         return Ok(Skin::load(&path)?);
     }
     Ok(catalog()?.find(query)?.load()?)
+}
+
+fn convert(args: &ConvertArgs) -> Result<String> {
+    let catalog = catalog()?;
+    let entry = catalog.find(&args.skin)?;
+    let report = actions::build(&Dirs::from_env()?, entry, &args.request())?;
+    let mut o = String::new();
+    for n in &report.notes {
+        let _ = writeln!(o, "note: {n}");
+    }
+    let _ = writeln!(
+        o,
+        "Installed \"{}\" as {} ({})",
+        report.installed.title,
+        report.installed.slug,
+        report.path.display()
+    );
+    Ok(o)
 }
 
 fn list(catalog: &Catalog, json: bool) -> String {

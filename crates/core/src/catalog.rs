@@ -43,6 +43,11 @@ impl Entry {
     pub fn load(&self) -> Result<Skin> {
         Skin::load(&self.path)
     }
+
+    /// Raw skin bytes (size-limited), for hashing and parsing.
+    pub fn read_bytes(&self) -> Result<Vec<u8>> {
+        crate::error::read_limited(&self.path, crate::limits::MAX_SKIN_BYTES)
+    }
 }
 
 pub struct Catalog {
