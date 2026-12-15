@@ -50,6 +50,19 @@ enum Cmd {
     },
     /// Restore the cursor settings you had before the first `apply`.
     Reset,
+    /// Rebuild installed themes whose Workshop skin was updated.
+    Sync,
+    /// Delete installed themes.
+    Remove {
+        /// Skin id or theme name; omit with --all.
+        #[arg(required_unless_present = "all")]
+        skin: Option<String>,
+        /// Remove every theme this tool installed.
+        #[arg(long, conflicts_with = "skin")]
+        all: bool,
+    },
+    /// Check your setup and explain what each part is doing (changes nothing).
+    Doctor,
     /// Opt-in niri config integration (never done implicitly).
     #[command(subcommand)]
     Niri(NiriCmd),
@@ -140,6 +153,17 @@ fn main() -> Result<()> {
             &apply::System,
             Desktop::detect(),
         )?)),
+        Cmd::Sync => print(&sync()?),
+        Cmd::Remove { skin, all: _ } => {
+            let removed = actions::remove(&Dirs::from_env()?, skin.as_deref())?;
+            print(
+                &removed
+                    .iter()
+                    .map(|s| format!("Removed {s}\n"))
+                    .collect::<String>(),
+            );
+        }
+        Cmd::Doctor => print(&doctor()?),
         Cmd::Niri(cmd) => print(&niri(cmd)?),
         Cmd::Info { skin } => print(&info(&load_skin(&skin)?)),
     }
@@ -253,6 +277,42 @@ fn apply(args: &ConvertArgs, size: u32) -> Result<String> {
     let n = apply::apply(&target()?, &apply::System, Desktop::detect(), &slug, size)?;
     o.push_str(&notes(n));
     let _ = writeln!(o, "Applied {slug} at size {size}.");
+    Ok(o)
+}
+
+fn sync() -> Result<String> {
+    use actions::SyncResult;
+    let mut o = String::new();
+    let results = actions::sync(&Dirs::from_env()?, &catalog()?)?;
+    if results.is_empty() {
+        o.push_str("No installed themes.\n");
+    }
+    for (item, r) in results {
+        let line = match r {
+            SyncResult::UpToDate => "up to date".to_string(),
+            SyncResult::Rebuilt(_) => {
+                "rebuilt (re-run `apply` if it is your current cursor)".into()
+            }
+            SyncResult::SourceMissing => "source skin no longer available (unsubscribed?)".into(),
+            SyncResult::Failed(e) => format!("failed: {e}"),
+        };
+        let _ = writeln!(o, "{:<40} {line}", item.slug);
+    }
+    Ok(o)
+}
+
+fn doctor() -> Result<String> {
+    use mousex_core::doctor::{self, Status};
+    let mut o = String::new();
+    for c in doctor::run(&target()?, &apply::System, Desktop::detect()) {
+        let mark = match c.status {
+            Status::Ok => "ok  ",
+            Status::Warn => "warn",
+            Status::Fail => "FAIL",
+            Status::Info => "    ",
+        };
+        let _ = writeln!(o, "[{mark}] {:<24} {}", c.label, c.detail);
+    }
     Ok(o)
 }
 

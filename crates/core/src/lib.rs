@@ -11,6 +11,7 @@ pub mod builtin;
 pub mod catalog;
 pub mod convert;
 pub mod decode;
+pub mod doctor;
 pub mod error;
 pub mod limits;
 pub mod meta;
