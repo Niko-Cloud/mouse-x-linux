@@ -6,6 +6,7 @@
 #![deny(unsafe_code)]
 
 pub mod catalog;
+pub mod decode;
 pub mod error;
 pub mod limits;
 pub mod model;

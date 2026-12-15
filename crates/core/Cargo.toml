@@ -7,8 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+image.workspace = true
 keyvalues-parser.workspace = true
 prost.workspace = true
+resvg.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
