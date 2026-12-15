@@ -15,6 +15,7 @@ thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 clap = { version = "4.6", features = ["derive"] }
+clap_complete = "4"
 prost = { version = "0.14", default-features = false, features = ["std", "derive"] }
 image = { version = "0.25", default-features = false, features = ["png", "gif"] }
 resvg = { version = "0.51", default-features = false }

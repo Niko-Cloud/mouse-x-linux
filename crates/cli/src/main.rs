@@ -63,6 +63,8 @@ enum Cmd {
     },
     /// Check your setup and explain what each part is doing (changes nothing).
     Doctor,
+    /// Print shell completions, e.g. `mousex-linux completions zsh > _mousex-linux`.
+    Completions { shell: clap_complete::Shell },
     /// Opt-in niri config integration (never done implicitly).
     #[command(subcommand)]
     Niri(NiriCmd),
@@ -164,6 +166,12 @@ fn main() -> Result<()> {
             );
         }
         Cmd::Doctor => print(&doctor()?),
+        Cmd::Completions { shell } => {
+            use clap::CommandFactory;
+            let mut out = Vec::new();
+            clap_complete::generate(shell, &mut Cli::command(), "mousex-linux", &mut out);
+            print(&String::from_utf8_lossy(&out));
+        }
         Cmd::Niri(cmd) => print(&niri(cmd)?),
         Cmd::Info { skin } => print(&info(&load_skin(&skin)?)),
     }
