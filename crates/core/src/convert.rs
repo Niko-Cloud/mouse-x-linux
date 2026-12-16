@@ -17,6 +17,11 @@ use crate::xcursor;
 
 pub const DEFAULT_SIZES: &[u32] = &[24, 32, 48, 64, 96];
 
+/// Sizes offered for the active cursor. Bigger than 96 suits character
+/// skins drawn small inside their image. niri rejects xcursor-size above
+/// 255, so 192 is the top.
+pub const SIZE_CHOICES: &[u32] = &[24, 32, 40, 48, 64, 80, 96, 128, 160, 192];
+
 #[derive(Clone, Debug)]
 pub struct Options {
     /// Nominal sizes to generate.
@@ -27,6 +32,18 @@ pub struct Options {
     /// Off by default: the formula is inferred, and it makes some skins
     /// (Ducky, global_scale 3) far larger than the size the user asked for.
     pub respect_skin_scale: bool,
+}
+
+impl Options {
+    /// Make sure `size` is generated: the cursor library never scales a
+    /// theme up, so an active size missing from the theme would fall back
+    /// to the largest one present.
+    pub fn with_size(mut self, size: u32) -> Self {
+        if !self.sizes.contains(&size) {
+            self.sizes.push(size);
+        }
+        self
+    }
 }
 
 impl Default for Options {
@@ -193,6 +210,16 @@ mod tests {
     fn skin(pointers: Vec<(&str, proto::Pointer)>) -> Skin {
         let raw = crate::model::tests::skin_with(pointers);
         Skin::parse(&raw.encode_to_vec()).expect("skin")
+    }
+
+    #[test]
+    fn with_size_adds_a_missing_size_once() {
+        let o = Options::default()
+            .with_size(128)
+            .with_size(128)
+            .with_size(24);
+        assert_eq!(o.sizes, vec![24, 32, 48, 64, 96, 128]);
+        assert!(SIZE_CHOICES.iter().all(|&s| s <= 255), "niri limit");
     }
 
     #[test]

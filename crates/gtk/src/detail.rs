@@ -8,7 +8,7 @@ use std::sync::Arc;
 use adw::prelude::*;
 use mousex_core::actions::{self, BuildRequest, Dirs};
 use mousex_core::apply::{self, Desktop, Target};
-use mousex_core::convert::{DEFAULT_SIZES, Options};
+use mousex_core::convert::{Options, SIZE_CHOICES};
 use mousex_core::render::SizedCursor;
 use mousex_core::{PointerState, theme};
 
@@ -171,15 +171,15 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
     if let Some(r) = &variant_row {
         options.add(r);
     }
-    let size_labels: Vec<String> = DEFAULT_SIZES.iter().map(|s| format!("{s} px")).collect();
+    let size_labels: Vec<String> = SIZE_CHOICES.iter().map(|s| format!("{s} px")).collect();
     let size_strs: Vec<&str> = size_labels.iter().map(String::as_str).collect();
     let size = adw::ComboRow::builder()
         .title("Size")
-        .subtitle("The cursor size your desktop uses; all sizes are installed")
+        .subtitle("Character skins often look better at 64 px or more")
         .model(&gtk::StringList::new(&size_strs))
         .selected(
             applied_size
-                .and_then(|s| DEFAULT_SIZES.iter().position(|&x| x == s))
+                .and_then(|s| SIZE_CHOICES.iter().position(|&x| x == s))
                 .unwrap_or(0) as u32,
         )
         .build();
@@ -376,7 +376,7 @@ fn wire(win: &Rc<Win>, ui: &Rc<Ui>, variant_row: Option<&adw::ComboRow>) {
 
 impl Ui {
     fn selected_size(&self) -> u32 {
-        DEFAULT_SIZES
+        SIZE_CHOICES
             .get(self.size.selected() as usize)
             .copied()
             .unwrap_or(24)
@@ -501,7 +501,8 @@ impl Ui {
             options: Options {
                 respect_skin_scale: self.scale.is_active(),
                 ..Options::default()
-            },
+            }
+            .with_size(size),
         };
         self.apply.set_sensitive(false);
         let (u, weak) = (self.clone(), win.weak());

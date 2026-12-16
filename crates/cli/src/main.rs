@@ -44,7 +44,7 @@ enum Cmd {
     Apply {
         #[command(flatten)]
         convert: ConvertArgs,
-        /// Cursor size to use.
+        /// Cursor size to use (added to the generated sizes if needed).
         #[arg(long, default_value_t = 24)]
         size: u32,
     },
@@ -94,7 +94,7 @@ enum NiriCmd {
     },
 }
 
-#[derive(clap::Args)]
+#[derive(clap::Args, Clone)]
 struct ConvertArgs {
     /// Workshop id or name (see `list`).
     skin: String,
@@ -269,7 +269,14 @@ fn confirm(question: &str) -> Result<bool> {
 }
 
 fn apply(args: &ConvertArgs, size: u32) -> Result<String> {
-    let (mut o, slug) = build(args)?;
+    if !(8..=255).contains(&size) {
+        anyhow::bail!("--size must be between 8 and 255 (niri's limit)");
+    }
+    let mut args = args.clone();
+    if !args.sizes.contains(&size) {
+        args.sizes.push(size);
+    }
+    let (mut o, slug) = build(&args)?;
     let n = apply::apply(&target()?, &apply::System, Desktop::detect(), &slug, size)?;
     o.push_str(&notes(n));
     let _ = writeln!(o, "Applied {slug} at size {size}.");
