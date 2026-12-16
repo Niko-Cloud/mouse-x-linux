@@ -544,11 +544,15 @@ impl Ui {
                     Ok((notes, worn)) => {
                         w.refresh_state();
                         u.sync(&w);
-                        let changed = {
+                        // What Steam (X11, started from a launcher) needs:
+                        // its size comes from the launcher's login-time
+                        // XCURSOR_SIZE, its shape from GSettings and
+                        // ~/.icons/default, which update right away.
+                        let size_changed = before.as_ref().is_none_or(|a| a.size != size);
+                        let skin_changed = {
                             let lib = w.lib.borrow();
-                            let now = lib.as_ref().and_then(|l| l.applied());
-                            now.map(|a| (&a.slug, a.size))
-                                != before.as_ref().map(|a| (&a.slug, a.size))
+                            let now = lib.as_ref().and_then(|l| l.applied()).map(|a| &a.slug);
+                            now != before.as_ref().map(|a| &a.slug)
                         };
                         if let Some(e) = worn.niri_error {
                             u.toast_details(
@@ -557,11 +561,10 @@ impl Ui {
                                 "niri",
                                 vec![e],
                             );
-                        } else if worn.niri && changed {
-                            // Measured on niri + noctalia: Steam inherits the
-                            // bar's login-time XCURSOR_SIZE, so only a fresh
-                            // login (or restarting the bar) reaches it.
-                            u.toast("Steam and apps from your launcher update after you log out and back in");
+                        } else if worn.niri && size_changed {
+                            u.toast("New size: log out and back in so Steam uses it too");
+                        } else if worn.niri && skin_changed {
+                            u.toast("Restart Steam to see the new skin there too");
                         } else if !notes.is_empty() {
                             u.toast_details(&w, "Applied with notes", "Conversion notes", notes);
                         }
