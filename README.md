@@ -1,8 +1,9 @@
 # mousex-linux
 
-Use your **Mouse X** cursor skins on Linux: X11 and Wayland (niri, Hyprland, Sway, KDE, GNOME).
+Use your **Mouse X** cursor skins on Linux: a GTK app and a command line tool.
 
-**Status: v0.1 CLI, pre-release.**
+**Status: v0.1, pre-release.** Tested on niri (CachyOS). Hyprland, Sway, KDE and GNOME have code
+paths but have not been tried on a real desktop yet; reports welcome.
 
 `mousex-linux` converts the cursor skins you own in
 [Mouse X](https://store.steampowered.com/app/4255580/Mouse_X/) (Steam) into native, animated
@@ -19,6 +20,18 @@ what Steam already downloaded for you.
 - `libavif` (runtime). To build: Rust 1.88+, `clang`, `pkgconf`.
 
 ## Install
+
+On Arch and its derivatives, from the AUR (once published) or from a release:
+
+```sh
+paru -S mousex-linux            # or yay -S mousex-linux
+# or: download mousex-linux-*.pkg.tar.zst from the Releases page, then
+sudo pacman -U mousex-linux-*.pkg.tar.zst
+```
+
+That installs both programs, the app's launcher entry and icon, and shell completions.
+
+From source:
 
 ```sh
 sudo pacman -S --needed rust clang pkgconf libavif     # Debian/Ubuntu: libavif-dev libclang-dev pkg-config
@@ -105,6 +118,17 @@ After that, every `apply` switches niri's cursor live.
   same limits. SVGs cannot read local files.
 - Writes only to `~/.local/share/icons/mousex-*`, `~/.local/state/mousex-linux`,
   `~/.cache/mousex-linux`, `~/.icons/default`, and (opt-in) your niri config folder.
+
+## Releasing (maintainers)
+
+- `ci` runs on every push to `main` and every pull request: format, clippy, tests, the launcher
+  entry and AppStream metadata. It runs in an Arch container.
+- `release` runs when a tag like `v0.2.0` is pushed. Bump `version` in `Cargo.toml` and the
+  `<releases>` list in the metainfo first; the tag must match the version. It builds and tests
+  the package from GitHub's tarball of the tag, publishes a GitHub release with the package and
+  the filled-in PKGBUILD, and updates the AUR if the `AUR_SSH_PRIVATE_KEY` secret is set (the
+  private half of an SSH key added to your AUR account).
+- The app id lives in one place; `packaging/set-app-id.sh NEW_ID` changes it everywhere.
 
 ## Respecting creators
 

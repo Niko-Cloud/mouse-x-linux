@@ -1,0 +1,85 @@
+# Push a tag like v0.2.0 (matching the version in Cargo.toml) to release:
+#  1. build and test the Arch package from GitHub's own tarball of the tag,
+#  2. publish a GitHub release with the package and the filled-in PKGBUILD,
+#  3. if the AUR_SSH_PRIVATE_KEY secret is set, update the AUR package.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    env:
+      AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+    steps:
+      - name: Install tools and libraries
+        run: >-
+          pacman -Syu --noconfirm --needed
+          base-devel rust clang pkgconf git libavif gtk4 libadwaita
+          openssh github-cli
+      - uses: actions/checkout@v4
+
+      - name: Tag must match the Cargo.toml version
+        run: |
+          ver=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
+          if [ "v$ver" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag is $GITHUB_REF_NAME but Cargo.toml says $ver" >&2
+            exit 1
+          fi
+          echo "VERSION=$ver" >> "$GITHUB_ENV"
+
+      - name: Fill in the PKGBUILD from the release tarball
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.tar.gz"
+          curl -fsSL --retry 3 "$url" -o /tmp/source.tar.gz
+          sum=$(sha256sum /tmp/source.tar.gz | cut -d' ' -f1)
+          mkdir -p /tmp/aur
+          cp packaging/aur/PKGBUILD /tmp/aur/
+          sed -i -e "s/^pkgver=.*/pkgver=$VERSION/" \
+                 -e "s/^pkgrel=.*/pkgrel=1/" \
+                 -e "s/^sha256sums=.*/sha256sums=('$sum')/" /tmp/aur/PKGBUILD
+
+      - name: Build and test the package (makepkg refuses to run as root)
+        run: |
+          useradd -m builder
+          chown -R builder /tmp/aur
+          su builder -c 'cd /tmp/aur && makepkg --noconfirm && makepkg --printsrcinfo > .SRCINFO'
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "mousex-linux $VERSION" \
+            /tmp/aur/*.pkg.tar.zst /tmp/aur/PKGBUILD
+
+      - name: Update the AUR package
+        if: env.AUR_KEY != ''
+        run: |
+          install -dm700 ~/.ssh
+          printf '%s\n' "$AUR_KEY" > ~/.ssh/aur
+          chmod 600 ~/.ssh/aur
+          # Pinned AUR host key (fingerprint published on aur.archlinux.org).
+          ssh-keyscan -t ed25519 aur.archlinux.org > ~/.ssh/known_hosts 2>/dev/null
+          ssh-keygen -lf ~/.ssh/known_hosts | grep -q 'SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4' \
+            || { echo "AUR host key does not match" >&2; exit 1; }
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          git clone ssh://aur@aur.archlinux.org/mousex-linux.git /tmp/aur-repo
+          cp /tmp/aur/PKGBUILD /tmp/aur/.SRCINFO /tmp/aur-repo/
+          cd /tmp/aur-repo
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "AUR already up to date"
+          else
+            git commit -m "Update to $VERSION"
+            git push origin HEAD:master
+          fi
