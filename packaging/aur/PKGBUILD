@@ -1,0 +1,72 @@
+# Maintainer: Niko-Cloud <https://github.com/Niko-Cloud>
+#
+# Before the first upload to the AUR:
+# The release workflow (.github/workflows/release.yml) fills in pkgver and
+# sha256sums from the tagged release and, if the AUR_SSH_PRIVATE_KEY secret
+# is set, pushes PKGBUILD + .SRCINFO to the AUR. By hand: tag, `updpkgsums`,
+# `makepkg --printsrcinfo > .SRCINFO`, push to aur@aur.archlinux.org/mousex-linux.git
+
+pkgname=mousex-linux
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Wear your Mouse X (Steam) cursor skins as animated Linux cursors (unofficial)'
+arch=('x86_64')
+url='https://github.com/Niko-Cloud/mouse-x-linux'
+license=('GPL-3.0-or-later')
+depends=('gcc-libs' 'glibc' 'glib2' 'gtk4' 'libadwaita' 'libavif')
+makedepends=('cargo' 'clang' 'pkgconf')
+optdepends=('steam: Mouse X and its Workshop skins come from Steam'
+            'niri: Apply also sets the cursor niri gives to X11 apps')
+# makepkg's -flto turns aws-lc-sys's C objects (rustls crypto, used for the
+# Steam title lookup) into LTO bitcode that rust-lld cannot link.
+options=('!lto' '!debug')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+_appid=io.github.Niko_Cloud.MousexLinux
+
+_srcdir() {
+  # GitHub names the folder <repo>-<version>; take whatever is there.
+  find "$srcdir" -mindepth 1 -maxdepth 1 -type d -name "*-$pkgver" -print -quit
+}
+
+prepare() {
+  cd "$(_srcdir)"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$(_srcdir)"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release -p mousex-cli -p mousex-gtk
+}
+
+check() {
+  cd "$(_srcdir)"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen --release --workspace
+}
+
+package() {
+  cd "$(_srcdir)"
+  install -Dm755 target/release/mousex-linux     -t "$pkgdir/usr/bin"
+  install -Dm755 target/release/mousex-linux-gtk -t "$pkgdir/usr/bin"
+
+  local data=crates/gtk/data
+  install -Dm644 "$data/$_appid.desktop"      -t "$pkgdir/usr/share/applications"
+  install -Dm644 "$data/$_appid.metainfo.xml" -t "$pkgdir/usr/share/metainfo"
+  install -Dm644 "$data/icons/$_appid.svg"    -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+
+  local bin=target/release/mousex-linux
+  install -dm755 "$pkgdir/usr/share/bash-completion/completions" \
+                 "$pkgdir/usr/share/zsh/site-functions" \
+                 "$pkgdir/usr/share/fish/vendor_completions.d"
+  "$bin" completions bash > "$pkgdir/usr/share/bash-completion/completions/mousex-linux"
+  "$bin" completions zsh  > "$pkgdir/usr/share/zsh/site-functions/_mousex-linux"
+  "$bin" completions fish > "$pkgdir/usr/share/fish/vendor_completions.d/mousex-linux.fish"
+
+  install -Dm644 README.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE   -t "$pkgdir/usr/share/licenses/$pkgname"
+}
