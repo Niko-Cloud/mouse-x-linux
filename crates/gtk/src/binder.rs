@@ -66,6 +66,7 @@ pub struct Binder {
     search: gtk::SearchEntry,
     search_bar: gtk::SearchBar,
     sync_btn: gtk::Button,
+    get_btn: gtk::Button,
     views: Rc<RefCell<Vec<CardView>>>,
     filter: Rc<RefCell<Filter>>,
     open: OpenFn,
@@ -115,8 +116,15 @@ impl Binder {
             .label("Sync")
             .tooltip_text("Rebuild Skins Updated on the Workshop")
             .build();
+        let get_btn = gtk::Button::builder()
+            .label("Get Skins")
+            .tooltip_text(
+                "Open the Mouse X Workshop in Steam. Skins you subscribe to show up here.",
+            )
+            .build();
         header.pack_start(&search_btn);
         header.pack_end(&sync_btn);
+        header.pack_end(&get_btn);
 
         let search = gtk::SearchEntry::builder()
             .placeholder_text("Search by name or Workshop id")
@@ -147,6 +155,7 @@ impl Binder {
             search,
             search_bar,
             sync_btn,
+            get_btn,
             views: Rc::default(),
             filter: Rc::default(),
             open: Rc::default(),
@@ -181,7 +190,7 @@ impl Binder {
         *self.open.borrow_mut() = Some(Box::new(f));
     }
 
-    /// Search and Sync need the window (toasts, state refresh).
+    /// Search, Sync and Get Skins need the window (toasts, state refresh).
     pub fn connect_actions(&self, win: &Rc<Win>) {
         let weak = win.weak();
         self.search.connect_search_changed(move |e| {
@@ -240,6 +249,13 @@ impl Binder {
                     }
                 },
             );
+        });
+
+        let weak = win.weak();
+        self.get_btn.connect_clicked(move |_| {
+            if let Some(w) = weak.upgrade() {
+                w.open_workshop();
+            }
         });
     }
 

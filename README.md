@@ -33,10 +33,16 @@ sudo pacman -S --needed gtk4 libadwaita                 # Debian/Ubuntu: libgtk-
 cargo install --locked --path crates/gtk                # installs ~/.cargo/bin/mousex-linux-gtk
 ```
 
-`mousex-linux-gtk` shows every skin you own as a card with its cursor animating. Open a card
-to see all its states, pick a size and Apply; the skin you are wearing is the foil card.
-Reset, Sync, Desktop Check (the `doctor`) and the niri opt-in with its backups are all there.
-It calls the same library as the CLI, so both always agree.
+`mousex-linux-gtk` shows every skin you own as a card with a 3x3 sheet of its cursors. Open a
+card to see all its states, pick a size (up to 192 px) and Apply; the skin you are wearing is
+the foil card, and Take Off on it brings back the cursor you had before. Get Skins opens the
+Mouse X Workshop in Steam; skins you subscribe to show up when you switch back. Sync and
+Desktop Check (the `doctor`) are there too. It calls the same library as the CLI.
+
+On niri the app's Apply also does `niri apply` for you (with a backup of `config.kdl`), because
+niri hands its own cursor setting to X11 apps such as Steam; Take Off removes it again. Apps
+started by a launcher or bar that was itself started at login (noctalia, waybar launchers...)
+inherit that launcher's old cursor size, so Steam shows a new size after you log out and in.
 
 ## Usage
 

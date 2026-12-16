@@ -204,6 +204,21 @@ impl Win {
         self.binder.connect_actions(self);
         self.doctor.connect(self);
 
+        // Back from Steam after subscribing: pick up new Workshop skins.
+        // One stat() per focus change, a reload only when something changed.
+        let weak = Rc::downgrade(self);
+        self.window.connect_is_active_notify(move |win| {
+            let Some(w) = weak.upgrade() else { return };
+            let changed = win.is_active()
+                && w.lib
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|l| l.workshop_changed());
+            if changed {
+                w.reload();
+            }
+        });
+
         let actions = gio::SimpleActionGroup::new();
         let reload = gio::SimpleAction::new("reload", None);
         let weak = Rc::downgrade(self);
@@ -381,6 +396,26 @@ impl Win {
             self.nav.push(&page);
         }
         self.split.set_show_content(true);
+    }
+
+    /// Open the Mouse X Workshop in the Steam client (the web page if no
+    /// Steam handler is registered). Subscribing happens there, under the
+    /// user's own Steam account; new skins appear here on return.
+    pub fn open_workshop(&self) {
+        let window = self.window.clone();
+        gtk::UriLauncher::new(&format!(
+            "steam://url/SteamWorkshopPage/{}",
+            mousex_core::steam::APP_ID
+        ))
+        .launch(Some(&self.window), None::<&gio::Cancellable>, move |r| {
+            if r.is_err() {
+                gtk::UriLauncher::new(&format!(
+                    "https://steamcommunity.com/app/{}/workshop/",
+                    mousex_core::steam::APP_ID
+                ))
+                .launch(Some(&window), None::<&gio::Cancellable>, |_| {});
+            }
+        });
     }
 
     pub fn toast(&self, title: &str) -> adw::Toast {

@@ -5,7 +5,9 @@
 //! installed but whose skin is gone (unsubscribed) become "void" cards so
 //! they can still be removed.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use mousex_core::apply::Applied;
 use mousex_core::catalog::{Entry, SkinId};
@@ -111,9 +113,19 @@ pub struct Library {
     pub state: State,
     /// Set when Steam or Mouse X could not be found.
     pub missing: Option<String>,
+    /// The Workshop download folder and its modified time when loaded.
+    /// Steam adds or removes a folder in it on (un)subscribe.
+    pub workshop: Option<(PathBuf, Option<SystemTime>)>,
 }
 
 impl Library {
+    /// True when Steam added or removed a Workshop skin since loading.
+    pub fn workshop_changed(&self) -> bool {
+        self.workshop
+            .as_ref()
+            .is_some_and(|(dir, when)| modified(dir) != *when)
+    }
+
     pub fn installed(&self, id: &str) -> Option<&Installed> {
         self.state.installed.iter().find(|i| i.skin == id)
     }
@@ -143,14 +155,16 @@ fn load_state() -> State {
 /// Blocking: discover skins, fetch titles (cached), parse and preview them.
 pub fn load(online: bool) -> Library {
     let state = load_state();
-    let (entries, missing) = match paths::home_dir().and_then(|h| Catalog::discover(&h)) {
+    let (entries, missing, workshop) = match paths::home_dir().and_then(|h| Catalog::discover(&h)) {
         Ok(mut c) => {
-            if let Ok(dir) = paths::cache_dir() {
-                c.load_titles(&dir, online);
+            let dir = c.install.workshop_dir.clone();
+            let stamp = modified(&dir);
+            if let Ok(cache) = paths::cache_dir() {
+                c.load_titles(&cache, online);
             }
-            (c.entries, None)
+            (c.entries, None, Some((dir, stamp)))
         }
-        Err(e) => (Vec::new(), Some(e.to_string())),
+        Err(e) => (Vec::new(), Some(e.to_string()), None),
     };
 
     let mut cards: Vec<Card> = entries.into_par_iter().map(card_for).collect();
@@ -172,7 +186,12 @@ pub fn load(online: bool) -> Library {
         cards,
         state,
         missing,
+        workshop,
     }
+}
+
+fn modified(dir: &Path) -> Option<SystemTime> {
+    std::fs::metadata(dir).and_then(|m| m.modified()).ok()
 }
 
 fn card_for(entry: Entry) -> Card {
