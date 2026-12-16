@@ -68,6 +68,10 @@ Open **mousex-linux** from your launcher.
 - **Take Off**, on the card you are wearing, brings back the cursor you had before, with Undo.
 - **Get Skins** opens the Mouse X Workshop in Steam. Skins you subscribe to show up by
   themselves when you switch back to the app.
+- **Custom** shows personal cursor themes you made yourself: any Xcursor theme folder named
+  `mousex-custom-<name>` in `~/.local/share/icons`. They apply and take off like the others but
+  stay on your computer; to share a cursor, publish your own art through Mouse X on the Steam
+  Workshop.
 - **Sync** rebuilds skins their authors updated. **Desktop Check** shows what is set where and
   what to fix.
 

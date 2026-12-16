@@ -19,6 +19,7 @@ pub enum Category {
     Workshop,
     Builtin,
     Installed,
+    Custom,
 }
 
 impl Category {
@@ -27,7 +28,8 @@ impl Category {
             Category::All => true,
             Category::Workshop => card.shelf == Shelf::Workshop,
             Category::Builtin => card.shelf == Shelf::Builtin,
-            Category::Installed => lib.installed(&card.id).is_some(),
+            Category::Installed => lib.installed(&card.id).is_some() || card.shelf == Shelf::Custom,
+            Category::Custom => card.shelf == Shelf::Custom,
         }
     }
 
@@ -37,6 +39,7 @@ impl Category {
             Category::Workshop => "Workshop",
             Category::Builtin => "Built-in",
             Category::Installed => "Installed",
+            Category::Custom => "Custom",
         }
     }
 }
@@ -46,7 +49,7 @@ struct CardView {
     status: gtk::Label,
     title_lc: String,
     id: String,
-    visible_in: [bool; 4],
+    visible_in: [bool; 5],
 }
 
 #[derive(Default)]
@@ -67,6 +70,8 @@ pub struct Binder {
     search_bar: gtk::SearchBar,
     sync_btn: gtk::Button,
     get_btn: gtk::Button,
+    /// Shown on the Custom shelf only: custom cursors stay personal.
+    banner: adw::Banner,
     views: Rc<RefCell<Vec<CardView>>>,
     filter: Rc<RefCell<Filter>>,
     open: OpenFn,
@@ -136,9 +141,19 @@ impl Binder {
             .bidirectional()
             .build();
 
+        let banner = adw::Banner::builder()
+            .title(
+                "Custom cursors are for your own desktop only. To share a cursor, publish \
+                 your own art through Mouse X on the Steam Workshop.",
+            )
+            .button_label("Open Workshop")
+            .revealed(false)
+            .build();
+
         let view = adw::ToolbarView::new();
         view.add_top_bar(&header);
         view.add_top_bar(&search_bar);
+        view.add_top_bar(&banner);
         view.set_content(Some(&stack));
         let page = adw::NavigationPage::builder()
             .title("Skins")
@@ -156,6 +171,7 @@ impl Binder {
             search_bar,
             sync_btn,
             get_btn,
+            banner,
             views: Rc::default(),
             filter: Rc::default(),
             open: Rc::default(),
@@ -257,6 +273,12 @@ impl Binder {
                 w.open_workshop();
             }
         });
+        let weak = win.weak();
+        self.banner.connect_button_clicked(move |_| {
+            if let Some(w) = weak.upgrade() {
+                w.open_workshop();
+            }
+        });
     }
 
     pub fn populate(&self, lib: &Library) {
@@ -274,7 +296,7 @@ impl Binder {
                 status,
                 title_lc: card.title.to_lowercase(),
                 id: card.id.to_lowercase(),
-                visible_in: [false; 4],
+                visible_in: [false; 5],
             });
         }
         *self.views.borrow_mut() = views;
@@ -292,6 +314,7 @@ impl Binder {
                 Category::Workshop,
                 Category::Builtin,
                 Category::Installed,
+                Category::Custom,
             ]
             .into_iter()
             .enumerate()
@@ -308,6 +331,8 @@ impl Binder {
                 ("Void", "status-void")
             } else if !card.convertible() {
                 ("Can't convert", "status-dim")
+            } else if card.shelf == Shelf::Custom {
+                ("Personal", "status-plain")
             } else if lib.installed(&card.id).is_some() {
                 ("Installed", "status-plain")
             } else {
@@ -324,6 +349,7 @@ impl Binder {
         self.filter.borrow_mut().category = c as usize;
         self.title.set_title(c.title());
         self.page.set_title(c.title());
+        self.banner.set_revealed(c == Category::Custom);
         self.refilter();
     }
 
@@ -350,7 +376,14 @@ impl Binder {
             self.stack.set_visible_child_name("grid");
             return;
         }
-        let (title, desc) = if let Some(m) = self.missing.borrow().as_ref() {
+        let (title, desc) = if f.category == Category::Custom as usize && f.text.is_empty() {
+            (
+                "No custom cursors yet".to_string(),
+                "Put a cursor theme folder named mousex-custom-<name> in \
+                 ~/.local/share/icons, then reload (Ctrl+R). It stays on this computer."
+                    .to_string(),
+            )
+        } else if let Some(m) = self.missing.borrow().as_ref() {
             (
                 "Mouse X not found".to_string(),
                 format!("{m}\n\nInstall Mouse X through Steam; it does not need to be running."),

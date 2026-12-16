@@ -3,7 +3,8 @@
 //! A `Card` is one skin as the binder shows it: its catalog entry, parsed
 //! skin, an Arrow preview and what is installed or applied. Themes that are
 //! installed but whose skin is gone (unsubscribed) become "void" cards so
-//! they can still be removed.
+//! they can still be removed. Personal themes in the icons folder
+//! (`mousex-custom-*`) become "custom" cards.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use std::time::SystemTime;
 
 use mousex_core::apply::Applied;
 use mousex_core::catalog::{Entry, SkinId};
+use mousex_core::custom::{self, Custom};
 use mousex_core::render::SizedCursor;
 use mousex_core::state::{Installed, State};
 use mousex_core::{Catalog, PointerData, PointerState, Skin, convert, paths, theme};
@@ -41,6 +43,8 @@ pub enum Shelf {
     Builtin,
     /// Installed theme whose source skin is no longer available.
     Void,
+    /// A personal theme the user made (mousex-custom-*): own desktop only.
+    Custom,
 }
 
 #[derive(Clone)]
@@ -56,6 +60,8 @@ pub struct Card {
     pub sheet: Vec<Option<Arc<SizedCursor>>>,
     /// Why the skin or its preview could not be loaded.
     pub problem: Option<String>,
+    /// Set for Shelf::Custom cards: the ready-made theme.
+    pub custom: Option<Custom>,
 }
 
 impl Card {
@@ -63,12 +69,21 @@ impl Card {
     pub fn set_number(&self) -> String {
         match self.shelf {
             Shelf::Builtin => "BUILT-IN".into(),
+            Shelf::Custom => "CUSTOM".into(),
             _ => format!("#{}", self.id),
         }
     }
 
     /// One line describing what the skin is made of.
     pub fn type_line(&self) -> String {
+        let frames = self.arrow.as_ref().map_or(0, |a| a.frames.len());
+        if self.custom.is_some() {
+            return if frames > 1 {
+                format!("Personal theme · {frames} frames")
+            } else {
+                "Personal theme".into()
+            };
+        }
         let Some(skin) = &self.skin else {
             return match self.shelf {
                 Shelf::Void => "Source skin is gone".into(),
@@ -93,7 +108,6 @@ impl Card {
                 PointerData::Invalid => "Unknown type",
             })
             .unwrap_or("Empty");
-        let frames = self.arrow.as_ref().map_or(0, |a| a.frames.len());
         let states = v.pointers.len();
         if frames > 1 {
             format!("{kind} · {frames} frames · {states} states")
@@ -102,9 +116,10 @@ impl Card {
         }
     }
 
-    /// Procedural skins are drawn by code inside Mouse X; nothing to convert.
+    /// Can be applied: a readable skin with images (procedural skins are
+    /// drawn by code inside Mouse X), or a custom theme.
     pub fn convertible(&self) -> bool {
-        self.entry.is_some() && self.arrow.is_some()
+        (self.entry.is_some() || self.custom.is_some()) && self.arrow.is_some()
     }
 }
 
@@ -137,6 +152,13 @@ impl Library {
     /// The card whose theme is the active cursor.
     pub fn applied_card(&self) -> Option<&Card> {
         let a = self.applied()?;
+        if let Some(c) = self
+            .cards
+            .iter()
+            .find(|c| c.shelf == Shelf::Custom && c.id == a.slug)
+        {
+            return Some(c);
+        }
         let i = self.state.installed.iter().find(|i| i.slug == a.slug)?;
         self.cards.iter().find(|c| c.id == i.skin)
     }
@@ -179,8 +201,13 @@ pub fn load(online: bool) -> Library {
                 arrow: None,
                 sheet: Vec::new(),
                 problem: Some("Not in your library any more (unsubscribed?)".into()),
+                custom: None,
             });
         }
+    }
+    if let Ok(icons) = paths::icons_dir() {
+        let customs = custom::list(&icons);
+        cards.extend(customs.into_par_iter().map(card_custom).collect::<Vec<_>>());
     }
     Library {
         cards,
@@ -208,6 +235,7 @@ fn card_for(entry: Entry) -> Card {
         arrow: None,
         sheet: Vec::new(),
         problem: None,
+        custom: None,
     };
     match entry.load() {
         Ok(skin) => {
@@ -228,6 +256,49 @@ fn card_for(entry: Entry) -> Card {
         Err(e) => card.problem = Some(e.to_string()),
     }
     card
+}
+
+fn card_custom(c: Custom) -> Card {
+    let longest = (CARD_CELL * 2) as u32;
+    let mut card = Card {
+        id: c.slug.clone(),
+        title: c.title.clone(),
+        shelf: Shelf::Custom,
+        entry: None,
+        skin: None,
+        arrow: None,
+        sheet: Vec::new(),
+        problem: None,
+        custom: None,
+    };
+    match custom::preview(&c, PointerState::Arrow, longest) {
+        Ok(a) => card.arrow = Some(Arc::new(a)),
+        Err(e) => card.problem = Some(e.to_string()),
+    }
+    card.sheet = SHEET
+        .iter()
+        .map(|&s| {
+            if s == PointerState::Arrow {
+                return card.arrow.clone();
+            }
+            let mut p = custom::preview(&c, s, longest).ok()?;
+            p.frames.truncate(1);
+            Some(Arc::new(p))
+        })
+        .collect();
+    card.custom = Some(c);
+    card
+}
+
+/// Blocking: previews of every state a custom theme has, for its page.
+pub fn custom_previews(
+    c: &Custom,
+    longest: u32,
+) -> Vec<(PointerState, Result<SizedCursor, String>)> {
+    PointerState::ALL
+        .par_iter()
+        .filter_map(|&s| Some((s, Ok(custom::preview(c, s, longest).ok()?))))
+        .collect()
 }
 
 /// One cell per SHEET state. A state the skin lacks shows the cursor the
@@ -284,6 +355,7 @@ mod tests {
             arrow: None,
             sheet: Vec::new(),
             problem: None,
+            custom: None,
         }
     }
 

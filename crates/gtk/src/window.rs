@@ -61,11 +61,12 @@ pub fn run_bg<T: Send + 'static>(
     });
 }
 
-const SHELVES: [(Category, &str, &str); 4] = [
+const SHELVES: [(Category, &str, &str); 5] = [
     (Category::All, "All Skins", "view-grid-symbolic"),
     (Category::Workshop, "Workshop", "folder-download-symbolic"),
     (Category::Builtin, "Built-in", "package-x-generic-symbolic"),
     (Category::Installed, "Installed", "folder-symbolic"),
+    (Category::Custom, "Custom", "applications-graphics-symbolic"),
 ];
 
 pub struct Win {
@@ -293,8 +294,13 @@ impl Win {
                         );
                     }
                 }
-                _ if p == "doctor" => {
+                _ if p == "custom" => {
                     if let Some(row) = self.sidebar.row_at_index(4) {
+                        self.sidebar.select_row(Some(&row));
+                    }
+                }
+                _ if p == "doctor" => {
+                    if let Some(row) = self.sidebar.row_at_index(SHELVES.len() as i32) {
                         self.sidebar.select_row(Some(&row));
                     }
                 }
@@ -361,7 +367,7 @@ impl Win {
 
     fn select_row(self: &Rc<Self>, index: i32) {
         match index {
-            0..=3 => {
+            i if (i as usize) < SHELVES.len() => {
                 self.nav.pop_to_tag("binder");
                 self.binder.set_category(SHELVES[index as usize].0);
                 self.stack.set_visible_child_name("binder");

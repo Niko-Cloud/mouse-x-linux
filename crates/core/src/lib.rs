@@ -10,6 +10,7 @@ pub mod apply;
 pub mod builtin;
 pub mod catalog;
 pub mod convert;
+pub mod custom;
 pub mod decode;
 pub mod doctor;
 pub mod error;

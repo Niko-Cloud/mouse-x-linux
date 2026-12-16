@@ -30,6 +30,8 @@ struct Ui {
     previews: Previews,
     variant: Cell<usize>,
     size: adw::ComboRow,
+    /// The sizes the Size row offers (a custom theme has only its own).
+    sizes: Vec<u32>,
     scale: adw::SwitchRow,
     apply: gtk::Button,
     take_off: gtk::Button,
@@ -42,12 +44,9 @@ struct Ui {
 
 pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
     let card = win.lib.borrow().as_ref()?.cards.get(index)?.clone();
-    let applied_size = {
-        let lib = win.lib.borrow();
-        let lib = lib.as_ref()?;
-        let wearing = lib.applied_card().is_some_and(|c| c.id == card.id);
-        lib.applied().filter(|_| wearing).map(|a| a.size)
-    };
+    // Start at the size in use, whichever skin is worn: switching skins
+    // then keeps the size (and Steam needs no new login, see do_apply).
+    let applied_size = win.lib.borrow().as_ref()?.applied().map(|a| a.size);
 
     let hero = Anim::new(HERO);
     let hero_box = gtk::Box::builder()
@@ -124,7 +123,20 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
     body.append(&hero_row);
     // Options sit right under the art: Apply uses them, so they stay in view.
     let mut options_anchor: Option<gtk::Widget> = Some(hero_row.clone().upcast());
-    if let Some(why) = problem_text(&card) {
+    if card.custom.is_some() {
+        let note = gtk::Label::builder()
+            .label(
+                "A personal cursor: it stays on this computer, and sync and Remove Theme leave \
+                 it alone. Only publish cursors made from your own art, through Mouse X on the \
+                 Steam Workshop.",
+            )
+            .wrap(true)
+            .xalign(0.0)
+            .css_classes(["dim-label"])
+            .build();
+        body.append(&note);
+        options_anchor = Some(note.upcast());
+    } else if let Some(why) = problem_text(&card) {
         options_anchor = None;
         body.append(
             &gtk::Label::builder()
@@ -145,7 +157,7 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
         .row_spacing(8)
         .css_classes(["state-strip"])
         .build();
-    if card.skin.is_some() {
+    if card.skin.is_some() || card.custom.is_some() {
         let states = gtk::Box::new(gtk::Orientation::Vertical, 12);
         states.append(
             &gtk::Label::builder()
@@ -175,15 +187,23 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
     if let Some(r) = &variant_row {
         options.add(r);
     }
-    let size_labels: Vec<String> = SIZE_CHOICES.iter().map(|s| format!("{s} px")).collect();
+    let sizes: Vec<u32> = match &card.custom {
+        Some(c) => c.sizes.clone(),
+        None => SIZE_CHOICES.to_vec(),
+    };
+    let size_labels: Vec<String> = sizes.iter().map(|s| format!("{s} px")).collect();
     let size_strs: Vec<&str> = size_labels.iter().map(String::as_str).collect();
     let size = adw::ComboRow::builder()
         .title("Size")
-        .subtitle("Character skins often look better at 64 px or more")
+        .subtitle(if card.custom.is_some() {
+            "The sizes this theme was made in"
+        } else {
+            "Character skins often look better at 64 px or more"
+        })
         .model(&gtk::StringList::new(&size_strs))
         .selected(
             applied_size
-                .and_then(|s| SIZE_CHOICES.iter().position(|&x| x == s))
+                .and_then(|s| sizes.iter().position(|&x| x == s))
                 .unwrap_or(0) as u32,
         )
         .build();
@@ -192,7 +212,9 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
         .title("Use the Skin's Own Scale")
         .subtitle("Some skins ask to be drawn larger than the size you pick")
         .build();
-    options.add(&scale);
+    if card.custom.is_none() {
+        options.add(&scale);
+    }
     if card.convertible() {
         body.insert_child_after(&options, options_anchor.as_ref());
     }
@@ -210,6 +232,22 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
     hotspot_row.add_suffix(&hotspot);
     back.add(&hotspot_row);
     fact(&back, "Set number", &card.set_number());
+    if let Some(c) = &card.custom {
+        let list: Vec<String> = c.sizes.iter().map(u32::to_string).collect();
+        fact(&back, "Sizes", &format!("{} px", list.join(", ")));
+        if let Some(a) = &card.arrow
+            && a.frames.len() > 1
+        {
+            fact(&back, "Arrow frames", &a.frames.len().to_string());
+        }
+        back.add(
+            &adw::ActionRow::builder()
+                .title("Folder")
+                .subtitle(c.dir.display().to_string())
+                .subtitle_selectable(true)
+                .build(),
+        );
+    }
     if let Some(skin) = &card.skin {
         let states = skin.variants.first().map_or(0, |v| v.pointers.len());
         fact(&back, "States", &format!("{states} of 16"));
@@ -305,6 +343,7 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
         previews: Rc::default(),
         variant: Cell::new(0),
         size,
+        sizes,
         scale,
         apply: apply_btn,
         take_off: take_off_btn,
@@ -397,7 +436,7 @@ fn wire(win: &Rc<Win>, ui: &Rc<Ui>, variant_row: Option<&adw::ComboRow>) {
 
 impl Ui {
     fn selected_size(&self) -> u32 {
-        SIZE_CHOICES
+        self.sizes
             .get(self.size.selected() as usize)
             .copied()
             .unwrap_or(24)
@@ -413,6 +452,9 @@ impl Ui {
             .filter(|_| lib.applied_card().is_some_and(|c| c.id == self.card.id));
         let (text, class) = match (applied, installed) {
             (Some(a), _) => (format!("Wearing at {} px", a.size), "status-foil"),
+            (None, _) if self.card.custom.is_some() => {
+                ("Personal, not in use".to_string(), "status-plain")
+            }
             (None, Some(_)) => ("Installed, not in use".to_string(), "status-plain"),
             (None, None) => ("Not installed yet".to_string(), "status-dim"),
         };
@@ -433,6 +475,14 @@ impl Ui {
     }
 
     fn load_previews(self: &Rc<Self>) {
+        if let Some(c) = self.card.custom.clone() {
+            let u = self.clone();
+            run_bg(
+                move || library::custom_previews(&c, (HERO * 2) as u32),
+                move |list| u.show_previews(list),
+            );
+            return;
+        }
         let Some(skin) = self.card.skin.clone() else {
             self.hero.set(self.card.arrow.as_deref());
             return;
@@ -514,10 +564,13 @@ impl Ui {
     }
 
     fn do_apply(self: &Rc<Self>, win: &Rc<Win>) {
-        let Some(entry) = self.card.entry.clone() else {
-            return;
-        };
         let size = self.selected_size();
+        // A custom theme is already a finished theme: nothing to build.
+        let source = match (&self.card.entry, &self.card.custom) {
+            (_, Some(c)) => Err(c.slug.clone()),
+            (Some(e), None) => Ok(e.clone()),
+            (None, None) => return,
+        };
         let req = BuildRequest {
             variant: Some(self.variant.get().to_string()),
             options: Options {
@@ -531,9 +584,14 @@ impl Ui {
         let (u, weak) = (self.clone(), win.weak());
         run_bg(
             move || -> anyhow::Result<(Vec<String>, crate::window::Worn)> {
-                let report = actions::build(&Dirs::from_env()?, &entry, &req)?;
-                let worn = crate::window::wear(&report.installed.slug, size)?;
-                Ok((report.notes, worn))
+                match source {
+                    Ok(entry) => {
+                        let report = actions::build(&Dirs::from_env()?, &entry, &req)?;
+                        let worn = crate::window::wear(&report.installed.slug, size)?;
+                        Ok((report.notes, worn))
+                    }
+                    Err(slug) => Ok((Vec::new(), crate::window::wear(&slug, size)?)),
+                }
             },
             move |r| {
                 u.apply.set_sensitive(true);
