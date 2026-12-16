@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- mousex-linux app icon: a binder card in foil with a pointer on its face. -->
+  <defs>
+    <linearGradient id="foil" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c9b6ff"/>
+      <stop offset="0.35" stop-color="#8fd8ff"/>
+      <stop offset="0.65" stop-color="#ffc6e6"/>
+      <stop offset="1" stop-color="#f5e7a8"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#322e3a"/>
+      <stop offset="1" stop-color="#221f28"/>
+    </linearGradient>
+    <pattern id="check" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#17161b"/>
+      <rect width="6" height="6" fill="#201f26"/>
+      <rect x="6" y="6" width="6" height="6" fill="#201f26"/>
+    </pattern>
+  </defs>
+  <!-- shadow -->
+  <rect x="22" y="12" width="84" height="110" rx="12" fill="#000" opacity="0.28"/>
+  <!-- foil edge and card face -->
+  <rect x="20" y="8" width="88" height="112" rx="13" fill="url(#foil)"/>
+  <rect x="25" y="13" width="78" height="102" rx="9" fill="url(#face)"/>
+  <!-- art window -->
+  <rect x="31" y="19" width="66" height="66" rx="6" fill="url(#check)"/>
+  <rect x="31.5" y="19.5" width="65" height="65" rx="5.5" fill="none" stroke="#fff" stroke-opacity="0.08"/>
+  <!-- pointer -->
+  <path d="M50 30 L50 72 L60 62 L67 78 L74 75 L67 59 L81 59 Z"
+        fill="#ffffff" stroke="#121115" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- name bar and base -->
+  <rect x="31" y="92" width="44" height="6" rx="3" fill="#ece8f2"/>
+  <rect x="31" y="103" width="28" height="4" rx="2" fill="#a7a1b5"/>
+  <rect x="81" y="103" width="16" height="4" rx="2" fill="#c9b6ff"/>
+</svg>

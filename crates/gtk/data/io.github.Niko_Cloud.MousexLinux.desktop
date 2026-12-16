@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=mousex-linux
+GenericName=Cursor Skins
+Comment=Wear your Mouse X cursor skins on Linux
+Exec=mousex-linux-gtk
+Icon=io.github.Niko_Cloud.MousexLinux
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;
+Keywords=cursor;mouse;pointer;theme;skin;steam;workshop;xcursor;
+StartupNotify=true

@@ -16,7 +16,9 @@ use adw::prelude::*;
 use gtk::{gdk, glib};
 
 /// Placeholder reverse-DNS id until the project has a public home.
-const APP_ID: &str = "io.github.mousex_linux.MousexLinux";
+/// Also the name of the .desktop file, the metainfo and the icon in
+/// crates/gtk/data; packaging/set-app-id.sh changes all of them at once.
+const APP_ID: &str = "io.github.Niko_Cloud.MousexLinux";
 
 fn main() -> glib::ExitCode {
     tracing_subscriber::fmt()
@@ -29,6 +31,8 @@ fn main() -> glib::ExitCode {
         .init();
 
     let app = adw::Application::builder().application_id(APP_ID).build();
+    // The icon installed under the app id (window lists, alt-tab, dialogs).
+    gtk::Window::set_default_icon_name(APP_ID);
     app.connect_startup(|_| {
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
         let css = gtk::CssProvider::new();

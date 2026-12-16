@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.Niko_Cloud.MousexLinux</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>mousex-linux</name>
+  <summary>Wear your Mouse X cursor skins on Linux</summary>
+  <description>
+    <p>
+      Turns the Mouse X cursor skins you own on Steam, Workshop and built-in, into animated
+      cursor themes and applies them to your desktop with one click.
+    </p>
+    <ul>
+      <li>Every skin as a card with a sheet of its cursors</li>
+      <li>Apply at any size up to 192 px; Take Off brings your old cursor back</li>
+      <li>Get Skins opens the Mouse X Workshop in Steam; new skins show up by themselves</li>
+      <li>Works with niri, including X11 apps such as Steam</li>
+    </ul>
+    <p>
+      Unofficial and not affiliated with Mouse X or Valve. You need to own Mouse X on Steam; skins
+      are converted on your own computer and never shared.
+    </p>
+  </description>
+  <url type="homepage">https://github.com/Niko-Cloud/mouse-x-linux</url>
+  <url type="bugtracker">https://github.com/Niko-Cloud/mouse-x-linux/issues</url>
+  <developer id="io.github.niko_cloud">
+    <name>Niko-Cloud</name>
+  </developer>
+  <launchable type="desktop-id">io.github.Niko_Cloud.MousexLinux.desktop</launchable>
+  <provides>
+    <binary>mousex-linux-gtk</binary>
+    <binary>mousex-linux</binary>
+  </provides>
+  <categories>
+    <category>Settings</category>
+    <category>DesktopSettings</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-16"/>
+  </releases>
+</component>
