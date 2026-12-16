@@ -56,9 +56,28 @@ pub trait Exec {
 /// The real runner: no shell, inherited environment, stdin closed.
 pub struct System;
 
+/// Set by an AppImage's start-up hooks to point GTK and GSettings at the
+/// copies inside the image. Helper programs (gsettings, systemctl, niri)
+/// are the host's own, so they must not see them: a gsettings reading the
+/// bundled schemas could miss or mis-type the desktop's keys.
+const BUNDLE_VARS: &[&str] = &[
+    "GSETTINGS_SCHEMA_DIR",
+    "GTK_PATH",
+    "GTK_EXE_PREFIX",
+    "GTK_DATA_PREFIX",
+    "GDK_PIXBUF_MODULE_FILE",
+    "GI_TYPELIB_PATH",
+];
+
 impl Exec for System {
     fn run(&self, prog: &str, args: &[&str]) -> Result<String> {
-        let out = std::process::Command::new(prog)
+        let mut cmd = std::process::Command::new(prog);
+        if std::env::var_os("APPIMAGE").is_some() {
+            for var in BUNDLE_VARS {
+                cmd.env_remove(var);
+            }
+        }
+        let out = cmd
             .args(args)
             .stdin(std::process::Stdio::null())
             .output()

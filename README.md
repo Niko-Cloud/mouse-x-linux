@@ -31,6 +31,18 @@ sudo pacman -U mousex-linux-*.pkg.tar.zst      # or a package downloaded from Re
 
 This installs both programs, the app's launcher entry and icon, and shell completions.
 
+**Any other distro**, from a [release](https://github.com/Niko-Cloud/mouse-x-linux/releases)
+(built on Debian 13, so they run on Fedora 42+, Ubuntu 25.04+, Debian 13+ and newer):
+
+- **AppImage** (`mousex-linux-*-x86_64.AppImage`): the app with GTK and libadwaita inside.
+  Nothing to install: `chmod +x` it and run it. It contains the app only, not the command line
+  tool.
+- **Tarball** (`mousex-linux-*-x86_64.tar.gz`): both programs, launcher entry, icon and
+  completions. Uses your system's GTK4, libadwaita and libavif (`INSTALL.txt` lists the package
+  names); install with `cp -r bin share ~/.local/`.
+
+Check downloads against `SHA256SUMS` on the release page.
+
 **From source** (Rust 1.88+):
 
 ```sh
@@ -156,8 +168,9 @@ Built one feature per commit; `git log --reverse` reads as the build story.
 launcher entry and AppStream checks) in an Arch container. To release,
 bump `version` in `Cargo.toml` and the `<releases>` list in
 `crates/gtk/data/*.metainfo.xml`, then push a matching tag such as `v0.2.0`. The `release`
-workflow builds and tests the package from GitHub's tarball of the tag, publishes a GitHub
-release with it, and updates the AUR if the `AUR_SSH_PRIVATE_KEY` secret is set (the private
+workflow builds and tests the Arch package from GitHub's tarball of the tag, builds the
+tarball and AppImage on Debian 13 (`packaging/portable/build.sh`, which also runs locally in a
+`debian:trixie` container), publishes one GitHub release with all of them, and updates the AUR if the `AUR_SSH_PRIVATE_KEY` secret is set (the private
 half of an SSH key added to your AUR account). The app id lives in one place:
 `packaging/set-app-id.sh NEW_ID` changes it everywhere.
 

@@ -1,0 +1,19 @@
+mousex-linux: wear your Mouse X cursor skins on Linux (unofficial)
+
+Needs GTK 4.14+, libadwaita 1.7+ and libavif from your distribution
+(Fedora 42+, Ubuntu 25.04+, Debian 13+, Arch):
+  Fedora:        sudo dnf install gtk4 libadwaita libavif
+  Debian/Ubuntu: sudo apt install libgtk-4-1 libadwaita-1-0 libavif16
+
+Install for your user (needs ~/.local/bin on your PATH):
+  cp -r bin share ~/.local/
+
+Then open "mousex-linux" from your launcher, or run mousex-linux-gtk.
+The command line tool is mousex-linux (see README.md).
+
+Uninstall: take your cursor off first (Take Off, or `mousex-linux reset`), then
+  mousex-linux remove --all
+  rm ~/.local/bin/mousex-linux ~/.local/bin/mousex-linux-gtk
+  rm ~/.local/share/applications/io.github.Niko_Cloud.MousexLinux.desktop
+  rm ~/.local/share/metainfo/io.github.Niko_Cloud.MousexLinux.metainfo.xml
+  rm ~/.local/share/icons/hicolor/scalable/apps/io.github.Niko_Cloud.MousexLinux.svg
