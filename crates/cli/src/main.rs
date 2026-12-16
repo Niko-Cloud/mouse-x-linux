@@ -188,13 +188,15 @@ fn catalog() -> Result<Catalog> {
 }
 
 /// A `<skin>` argument that names an existing .curskin file is read directly;
-/// anything else is looked up in the catalog.
+/// anything else is looked up in the catalog. Either way Mouse X must be
+/// installed (the catalog checks it first), so a loose file is no way around it.
 fn load_skin(query: &str) -> Result<Skin> {
+    let catalog = catalog()?;
     let path = PathBuf::from(query);
     if path.extension().is_some_and(|e| e == "curskin") && path.is_file() {
         return Ok(Skin::load(&path)?);
     }
-    Ok(catalog()?.find(query)?.load()?)
+    Ok(catalog.find(query)?.load()?)
 }
 
 fn convert(args: &ConvertArgs) -> Result<String> {

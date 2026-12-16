@@ -99,36 +99,35 @@ impl Catalog {
             })
             .collect::<Vec<_>>();
         let mut catalog = Catalog { install, entries };
-        catalog.add_builtins();
+        catalog.add_builtins()?;
         Ok(catalog)
     }
 
-    /// Built-in skins from the user's own exe. A failure only loses the
-    /// built-ins, never the Workshop list.
-    fn add_builtins(&mut self) {
+    /// Built-in skins from the user's own exe. They are also the proof that
+    /// the exe really is Mouse X: without them nothing is listed, Workshop
+    /// skins included, so Workshop files alone cannot be used.
+    fn add_builtins(&mut self) -> Result<()> {
         let exe =
-            match crate::error::read_limited(&self.install.core_exe, crate::builtin::MAX_EXE_BYTES)
-            {
-                Ok(b) => b,
-                Err(e) => {
-                    tracing::warn!("built-in skins unavailable: {e}");
-                    return;
-                }
-            };
-        match crate::builtin::extract(&exe) {
-            Ok(files) => {
-                for f in files {
-                    let name = Skin::parse(&f.bytes).map(|s| s.name).unwrap_or_default();
-                    self.entries.push(Entry {
-                        id: SkinId::Builtin(f.name),
-                        source: Source::Memory(Arc::new(f.bytes)),
-                        name,
-                        title: None,
-                    });
-                }
-            }
-            Err(e) => tracing::warn!("{e}"),
+            crate::error::read_limited(&self.install.core_exe, crate::builtin::MAX_EXE_BYTES)?;
+        let files = crate::builtin::extract(&exe).map_err(|e| {
+            tracing::warn!("{e}");
+            Error::Other(format!(
+                "{} does not look like Mouse X. Install or verify Mouse X through Steam \
+                 (Properties > Installed Files > Verify); this tool only works with your own \
+                 copy.",
+                self.install.core_exe.display()
+            ))
+        })?;
+        for f in files {
+            let name = Skin::parse(&f.bytes).map(|s| s.name).unwrap_or_default();
+            self.entries.push(Entry {
+                id: SkinId::Builtin(f.name),
+                source: Source::Memory(Arc::new(f.bytes)),
+                name,
+                title: None,
+            });
         }
+        Ok(())
     }
 
     /// Workshop ids in the catalog.

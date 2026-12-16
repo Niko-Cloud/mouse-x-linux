@@ -20,6 +20,11 @@ paths but have not been tried on a real desktop yet; reports welcome.
 
 - Mouse X installed through Steam (it does not need to run), and some skins subscribed on its
   [Workshop](https://steamcommunity.com/app/4255580/workshop/).
+- **No Mouse X, no skins.** Before reading anything, the tool checks that Steam lists Mouse X as
+  fully installed and that its program is the real one (it must contain Mouse X's built-in
+  skins). If not, it refuses everything: Workshop folders copied from elsewhere and loose
+  `.curskin` files are not read either. Personal themes on the Custom shelf are not affected,
+  since they are not Mouse X data.
 - Runtime: `libavif`; for the app also GTK 4.14+ and libadwaita 1.7+ (Arch, Fedora 42+,
   Ubuntu 25.04+).
 

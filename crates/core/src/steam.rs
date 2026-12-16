@@ -80,8 +80,10 @@ fn str_field<'a>(v: &'a Value<'_>, key: &str) -> Option<&'a str> {
     v.get_obj()?.0.get(key)?.first()?.get_str()
 }
 
-/// Ownership gate: the app manifest and the core exe must both be
-/// present in the same library.
+/// Ownership gate: Steam's manifest must say Mouse X is fully
+/// installed, and its core exe must be in the same library. Catalog::discover
+/// adds the last check: the exe must hold Mouse X's own built-in skins.
+/// Workshop files alone, without the app, are never read.
 pub fn find_install(home: &Path) -> Result<Install> {
     let roots = steam_roots(home);
     if roots.is_empty() {
@@ -108,6 +110,14 @@ fn check_library(lib: &Path) -> Option<Install> {
     let manifest = steamapps.join(format!("appmanifest_{APP_ID}.acf"));
     let text = std::fs::read_to_string(&manifest).ok()?;
     let vdf = keyvalues_parser::parse(&text).ok()?;
+    // Steam writes the app id and StateFlags itself; bit 4 is "fully
+    // installed" (also set while an update downloads).
+    let appid = str_field(&vdf.value, "appid").and_then(|v| v.parse::<u32>().ok());
+    let flags = str_field(&vdf.value, "StateFlags").and_then(|v| v.parse::<u32>().ok());
+    if appid != Some(APP_ID) || flags.is_none_or(|f| f & 4 == 0) {
+        tracing::warn!("{} does not show an installed Mouse X", manifest.display());
+        return None;
+    }
     let installdir = str_field(&vdf.value, "installdir").unwrap_or("MouseX");
     // installdir is a folder name; refuse anything that could escape steamapps/common.
     if installdir.is_empty() || installdir.contains(['/', '\\']) || installdir.starts_with('.') {
@@ -117,7 +127,7 @@ fn check_library(lib: &Path) -> Option<Install> {
         .join("common")
         .join(installdir)
         .join("pristine/cursorqt_core.exe");
-    if !core_exe.is_file() {
+    if !is_windows_exe(&core_exe) {
         tracing::warn!(
             "{} exists but {} does not",
             manifest.display(),
@@ -130,6 +140,17 @@ fn check_library(lib: &Path) -> Option<Install> {
         core_exe,
         workshop_dir: steamapps.join(format!("workshop/content/{APP_ID}")),
     })
+}
+
+/// A regular file that starts like a Windows program ("MZ").
+fn is_windows_exe(path: &Path) -> bool {
+    use std::io::Read;
+    let mut magic = [0u8; 2];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut magic))
+        .is_ok()
+        && path.is_file()
+        && &magic == b"MZ"
 }
 
 /// Workshop items with a `skin.curskin`, sorted by id. Non-numeric folders are ignored.
@@ -154,6 +175,8 @@ pub(crate) mod tests {
     use super::*;
     use std::fs;
 
+    const MANIFEST: &str = "\"AppState\"\n{\n \"appid\" \"4255580\"\n \"StateFlags\" \"4\"\n \"installdir\" \"MouseX\"\n}\n";
+
     /// Builds `home/.local/share/Steam` with a second library holding Mouse X.
     pub fn fake_steam(home: &Path) -> PathBuf {
         let root = home.join(".local/share/Steam");
@@ -170,12 +193,12 @@ pub(crate) mod tests {
         .expect("write vdf");
         let apps = lib2.join("steamapps");
         fs::create_dir_all(apps.join("common/MouseX/pristine")).expect("mkdir");
+        fs::write(apps.join(format!("appmanifest_{APP_ID}.acf")), MANIFEST).expect("write acf");
         fs::write(
-            apps.join(format!("appmanifest_{APP_ID}.acf")),
-            "\"AppState\"\n{\n \"appid\" \"4255580\"\n \"installdir\" \"MouseX\"\n}\n",
+            apps.join("common/MouseX/pristine/cursorqt_core.exe"),
+            crate::builtin::tests::fake_exe(b"SKIN"),
         )
-        .expect("write acf");
-        fs::write(apps.join("common/MouseX/pristine/cursorqt_core.exe"), b"MZ").expect("exe");
+        .expect("exe");
         let ws = apps.join(format!("workshop/content/{APP_ID}"));
         for id in ["222", "111", "not-a-number"] {
             fs::create_dir_all(ws.join(id)).expect("mkdir");
@@ -206,6 +229,35 @@ pub(crate) mod tests {
         fs::create_dir_all(home.path().join(".local/share/Steam/steamapps")).expect("mkdir");
         let err = find_install(home.path()).expect_err("no app");
         assert!(err.to_string().contains("not installed"));
+    }
+
+    #[test]
+    fn workshop_files_without_a_real_install_are_refused() {
+        let home = tempfile::tempdir().expect("tmp");
+        let lib2 = fake_steam(home.path());
+        let acf = lib2.join(format!("steamapps/appmanifest_{APP_ID}.acf"));
+        let exe = lib2.join("steamapps/common/MouseX/pristine/cursorqt_core.exe");
+        for bad in [
+            MANIFEST.replace("4255580", "480"),
+            MANIFEST.replace(" \"StateFlags\" \"4\"\n", ""),
+            MANIFEST.replace("\"4\"", "\"2\""),
+        ] {
+            fs::write(&acf, &bad).expect("write");
+            assert!(find_install(home.path()).is_err(), "{bad}");
+        }
+        fs::write(&acf, MANIFEST).expect("write");
+        fs::write(&exe, b"not a program").expect("write");
+        assert!(find_install(home.path()).is_err(), "exe must be a program");
+        // A program, but not Mouse X: the catalog refuses it, Workshop included.
+        fs::write(&exe, b"MZ fake").expect("write");
+        assert!(find_install(home.path()).is_ok());
+        let Err(err) = crate::Catalog::discover(home.path()) else {
+            panic!("a program that is not Mouse X must be refused");
+        };
+        assert!(
+            err.to_string().contains("does not look like Mouse X"),
+            "{err}"
+        );
     }
 
     #[test]

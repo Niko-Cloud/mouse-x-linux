@@ -66,8 +66,7 @@ pub fn extract(exe: &[u8]) -> Result<Vec<BuiltinFile>> {
 
 fn not_found(what: &str) -> Error {
     Error::Unsupported(format!(
-        "could not find the {what} in cursorqt_core.exe (untested Mouse X version?); \
-         Workshop skins still work"
+        "could not find the {what} in cursorqt_core.exe (untested Mouse X version?)"
     ))
 }
 
@@ -311,12 +310,12 @@ fn data_at(d: &[u8], base: usize, offset: u32) -> Option<&[u8]> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Builds a fake exe: junk, data table, junk, names table, tree, junk.
     /// Layout: / -> { defaultcursor/ -> {A.png, B.png}, skins/ -> {Duck.curskin} }
-    fn fake_exe(skin: &[u8]) -> Vec<u8> {
+    pub(crate) fn fake_exe(skin: &[u8]) -> Vec<u8> {
         let png = |tag: u8| {
             let mut v = b"\x89PNG\r\n\x1a\n".to_vec();
             v.push(tag);
