@@ -23,7 +23,7 @@ jobs:
           pacman -Syu --noconfirm --needed
           base-devel rust clang pkgconf git libavif gtk4 libadwaita
           openssh github-cli
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Tag must match the Cargo.toml version
         run: |
