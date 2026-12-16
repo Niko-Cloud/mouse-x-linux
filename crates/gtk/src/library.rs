@@ -11,12 +11,27 @@ use mousex_core::apply::Applied;
 use mousex_core::catalog::{Entry, SkinId};
 use mousex_core::render::SizedCursor;
 use mousex_core::state::{Installed, State};
-use mousex_core::{Catalog, PointerData, PointerState, Skin, convert, paths};
+use mousex_core::{Catalog, PointerData, PointerState, Skin, convert, paths, theme};
 use rayon::prelude::*;
 
 /// Previews are rendered at twice the size they are shown at, so they stay
 /// sharp on HiDPI screens.
-pub const CARD_ART: i32 = 64;
+pub const CARD_CELL: i32 = 44;
+
+/// The card art is a 3x3 sheet of these states, in the order Workshop
+/// preview images use: pointer, crosshair, wait; text, move, hand;
+/// not-allowed, help, progress.
+pub const SHEET: [PointerState; 9] = [
+    PointerState::Arrow,
+    PointerState::Cross,
+    PointerState::Wait,
+    PointerState::IBeam,
+    PointerState::SizeAll,
+    PointerState::PointingHand,
+    PointerState::Forbidden,
+    PointerState::WhatsThis,
+    PointerState::Busy,
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shelf {
@@ -34,6 +49,9 @@ pub struct Card {
     pub entry: Option<Entry>,
     pub skin: Option<Arc<Skin>>,
     pub arrow: Option<Arc<SizedCursor>>,
+    /// The 3x3 sheet (see SHEET). The Arrow keeps every frame and animates;
+    /// the others keep their first frame only, to keep memory low.
+    pub sheet: Vec<Option<Arc<SizedCursor>>>,
     /// Why the skin or its preview could not be loaded.
     pub problem: Option<String>,
 }
@@ -145,6 +163,7 @@ pub fn load(online: bool) -> Library {
                 entry: None,
                 skin: None,
                 arrow: None,
+                sheet: Vec::new(),
                 problem: Some("Not in your library any more (unsubscribed?)".into()),
             });
         }
@@ -168,6 +187,7 @@ fn card_for(entry: Entry) -> Card {
         entry: None,
         skin: None,
         arrow: None,
+        sheet: Vec::new(),
         problem: None,
     };
     match entry.load() {
@@ -177,17 +197,38 @@ fn card_for(entry: Entry) -> Card {
                     .get(&PointerState::Arrow)
                     .or(v.pointers.values().next())
             }) {
-                match convert::preview(&skin, p, (CARD_ART * 2) as u32) {
+                match convert::preview(&skin, p, (CARD_CELL * 2) as u32) {
                     Ok(c) => card.arrow = Some(Arc::new(c)),
                     Err(e) => card.problem = Some(e.to_string()),
                 }
             }
+            card.sheet = sheet(&skin, card.arrow.as_ref());
             card.skin = Some(Arc::new(skin));
             card.entry = Some(entry);
         }
         Err(e) => card.problem = Some(e.to_string()),
     }
     card
+}
+
+/// One cell per SHEET state. A state the skin lacks shows the cursor the
+/// theme falls back to (Busy -> Wait, else Arrow), as the desktop will.
+fn sheet(skin: &Skin, arrow: Option<&Arc<SizedCursor>>) -> Vec<Option<Arc<SizedCursor>>> {
+    let Some(v) = skin.variants.first() else {
+        return Vec::new();
+    };
+    SHEET
+        .iter()
+        .map(|&want| {
+            let state = theme::resolve(&v.pointers, want)?;
+            if state == PointerState::Arrow {
+                return arrow.cloned();
+            }
+            let mut c = convert::preview(skin, &v.pointers[&state], (CARD_CELL * 2) as u32).ok()?;
+            c.frames.truncate(1);
+            Some(Arc::new(c))
+        })
+        .collect()
 }
 
 /// Blocking: previews of every state of one variant, for the detail page.
@@ -222,6 +263,7 @@ mod tests {
             entry: None,
             skin: None,
             arrow: None,
+            sheet: Vec::new(),
             problem: None,
         }
     }

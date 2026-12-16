@@ -70,9 +70,17 @@ flowboxchild.sleeve:hover .tcard {
   background-color: #322e3a;
 }
 
-.art {
+/* The art window is a dark checkerboard, like Workshop preview images,
+ * so transparent edges of a cursor read as transparent. */
+.art,
+.chip-art {
   border-radius: 6px;
-  background-color: #16141a;
+  background-color: #17161b;
+  background-image:
+    linear-gradient(45deg, #201f26 25%, transparent 25%, transparent 75%, #201f26 75%),
+    linear-gradient(45deg, #201f26 25%, transparent 25%, transparent 75%, #201f26 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
   border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
@@ -229,10 +237,7 @@ flowboxchild.sleeve.foil {
   border-color: rgba(236, 232, 242, 0.45);
 }
 
-.chip-art {
-  border-radius: 6px;
-  background-color: #16141a;
-}
+
 
 .chip-name {
   font-size: 0.75em;

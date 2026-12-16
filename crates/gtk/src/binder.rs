@@ -10,7 +10,7 @@ use mousex_core::actions::{self, Dirs, SyncResult};
 use mousex_core::apply::{self, Desktop, Target};
 use mousex_core::{Catalog, paths};
 
-use crate::library::{CARD_ART, Card, Library, Shelf};
+use crate::library::{CARD_CELL, Card, Library, Shelf};
 use crate::preview::Anim;
 use crate::window::{Win, run_bg};
 
@@ -444,15 +444,26 @@ fn set_class(w: &impl IsA<gtk::Widget>, class: &str, on: bool) {
 }
 
 fn card_widget(card: &Card) -> (gtk::Box, gtk::Label) {
-    let anim = Anim::new(CARD_ART);
-    anim.set(card.arrow.as_deref());
     let art = gtk::Box::builder()
         .css_classes(["art"])
-        .height_request(124)
+        .height_request(3 * CARD_CELL + 2 * 4 + 16)
         .build();
-    if card.arrow.is_some() {
-        anim.image.set_hexpand(true);
-        art.append(&anim.image);
+    if !card.sheet.is_empty() {
+        // A 3x3 sheet like the Workshop preview images.
+        let grid = gtk::Grid::builder()
+            .row_spacing(4)
+            .column_spacing(4)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
+        for (i, cell) in card.sheet.iter().enumerate() {
+            let anim = Anim::new(CARD_CELL - 4);
+            anim.image.set_size_request(CARD_CELL, CARD_CELL);
+            anim.set(cell.as_deref());
+            grid.attach(&anim.image, (i % 3) as i32, (i / 3) as i32, 1, 1);
+        }
+        art.append(&grid);
     } else {
         let label = if card.shelf == Shelf::Void {
             "VOID"
