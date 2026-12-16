@@ -7,6 +7,9 @@ Wear your **Mouse X** cursor skins on Linux. A GTK app and a command line tool.
 into native, animated **Xcursor themes** and applies them to your desktop. You need a legitimate
 copy of Mouse X; the tool only reads what Steam already downloaded for you.
 
+Get skins from the [Mouse X Workshop](https://steamcommunity.com/app/4255580/workshop/): subscribe
+in Steam and they show up in the app.
+
 **Status: v0.1, pre-release.** Tested on niri (CachyOS). Hyprland, Sway, KDE and GNOME have code
 paths but have not been tried on a real desktop yet; reports welcome.
 
@@ -16,7 +19,7 @@ paths but have not been tried on a real desktop yet; reports welcome.
 ## Requirements
 
 - Mouse X installed through Steam (it does not need to run), and some skins subscribed on its
-  Workshop.
+  [Workshop](https://steamcommunity.com/app/4255580/workshop/).
 - Runtime: `libavif`; for the app also GTK 4.14+ and libadwaita 1.7+ (Arch, Fedora 42+,
   Ubuntu 25.04+).
 
