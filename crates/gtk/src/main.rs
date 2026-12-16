@@ -31,9 +31,10 @@ fn main() -> glib::ExitCode {
         .init();
 
     let app = adw::Application::builder().application_id(APP_ID).build();
-    // The icon installed under the app id (window lists, alt-tab, dialogs).
-    gtk::Window::set_default_icon_name(APP_ID);
     app.connect_startup(|_| {
+        // Needs GTK running, so here and not before app.run(): the icon
+        // installed under the app id (window lists, alt-tab, dialogs).
+        gtk::Window::set_default_icon_name(APP_ID);
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
         let css = gtk::CssProvider::new();
         css.load_from_string(include_str!("../data/style.css"));

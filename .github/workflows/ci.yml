@@ -19,7 +19,7 @@ jobs:
         run: >-
           pacman -Syu --noconfirm --needed
           rust clang pkgconf git libavif gtk4 libadwaita
-          desktop-file-utils appstream
+          desktop-file-utils appstream xorg-server-xvfb xorg-xauth dbus
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
         with:
@@ -32,6 +32,15 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: The app starts and stays up (virtual screen, 8 s)
+        run: |
+          cargo build --locked -p mousex-gtk
+          set +e
+          MOUSEX_OFFLINE=1 dbus-run-session -- xvfb-run -a timeout 8 target/debug/mousex-linux-gtk
+          code=$?
+          # 124: timeout stopped it, so it was still running. Anything else
+          # means it exited or crashed on its own.
+          [ "$code" -eq 124 ] || { echo "app exited with $code" >&2; exit 1; }
       - name: Desktop entry and AppStream metadata are valid
         run: |
           desktop-file-validate crates/gtk/data/*.desktop
