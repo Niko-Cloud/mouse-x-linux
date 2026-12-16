@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/cli"]
+members = ["crates/core", "crates/cli", "crates/gtk"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 clap = { version = "4.6", features = ["derive"] }
 clap_complete = "4"
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
 prost = { version = "0.14", default-features = false, features = ["std", "derive"] }
 image = { version = "0.25", default-features = false, features = ["png", "gif"] }
 resvg = { version = "0.51", default-features = false }

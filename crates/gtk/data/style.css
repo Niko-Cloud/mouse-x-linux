@@ -1,0 +1,269 @@
+/* mousex-linux: the trading card binder.
+ *
+ * A black binder page, sleeve pockets, card faces with one fixed anatomy
+ * (art window, name bar, type line, base with set number) and one foil,
+ * reserved for the skin you are wearing. Everything else is stock
+ * libadwaita, recoloured. */
+
+/* Grounds. libadwaita 1.10 resolves its colour variables inside its own
+ * stylesheet, so overriding them has no effect; the surfaces it paints are
+ * set directly instead. */
+toolbarview {
+  background-color: #121115;
+}
+
+.sidebar-pane toolbarview {
+  background-color: #18161d;
+}
+
+list.boxed-list > row,
+.card {
+  background-color: #1d1b22;
+}
+
+/* libadwaita 1.6+ follows the desktop's accent colour above application
+ * styles, so the few accent surfaces are set directly. */
+button.suggested-action {
+  background-color: #c9b6ff;
+  color: #1b1426;
+}
+
+button.suggested-action:hover {
+  background-color: #d6c8ff;
+}
+
+button.suggested-action:disabled {
+  background-color: rgba(201, 182, 255, 0.35);
+}
+
+image.success {
+  color: #8ff0a4;
+}
+
+/* Binder page */
+
+.binder-page {
+  margin: 24px 24px 32px 24px;
+}
+
+flowboxchild.sleeve {
+  padding: 5px;
+  border-radius: 15px;
+  background-color: #1f1d25;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.07), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+
+flowboxchild.sleeve:focus-visible {
+  outline: 2px solid @accent_color;
+  outline-offset: 2px;
+}
+
+.tcard {
+  padding: 8px 8px 7px 8px;
+  border-radius: 10px;
+  background-color: #2a2731;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.28);
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+flowboxchild.sleeve:hover .tcard {
+  background-color: #322e3a;
+}
+
+.art {
+  border-radius: 6px;
+  background-color: #16141a;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.art-empty {
+  color: #9a94a8;
+  letter-spacing: 0.12em;
+}
+
+.card-name {
+  margin-top: 10px;
+  font-size: 1.05em;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.type-line {
+  margin-top: 2px;
+  font-size: 0.8em;
+  color: #a7a1b5;
+}
+
+.base {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.set-number,
+.chip-name,
+.fact,
+.navigation-sidebar .count {
+  font-family: "Adwaita Mono", monospace;
+  font-feature-settings: "tnum";
+}
+
+.set-number {
+  font-size: 0.75em;
+  color: #a7a1b5;
+}
+
+/* The foil: only the skin you are wearing, as one material everywhere it
+ * appears (binder sleeve, card page art frame, sidebar footer). It sweeps
+ * once when it lands on a card and then holds still, so nothing redraws
+ * while you browse. With animations off it simply appears. */
+
+@keyframes foil-drift {
+  from { background-position: 100% 50%; }
+  to { background-position: 0% 50%; }
+}
+
+flowboxchild.sleeve.foil,
+.foil-frame.foil,
+.wearing-art {
+  background-image: linear-gradient(115deg, #c9b6ff, #8fd8ff 30%, #ffc6e6 55%, #f5e7a8 75%, #c9b6ff);
+  /* Taller than the box: GTK leaves the top rows bare at exactly 100%. */
+  background-size: 300% 200%;
+  background-position: 0% 50%;
+  animation: foil-drift 1400ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+flowboxchild.sleeve.foil {
+  padding: 3px;
+  box-shadow: none;
+}
+
+.foil-frame {
+  padding: 3px;
+  border-radius: 17px;
+}
+
+/* Status words on the card base */
+
+.status-foil,
+.foil-text {
+  color: #d6c8ff;
+}
+
+.status-plain {
+  color: #c3bdcf;
+}
+
+.status-dim,
+.status-void {
+  color: #a7a1b5;
+}
+
+/* Void: installed theme whose skin is gone. It stays in the binder. */
+
+.tcard.void {
+  background-color: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+}
+
+.tcard.void .card-name {
+  color: #a7a1b5;
+}
+
+/* Sidebar */
+
+.navigation-sidebar .count {
+  font-size: 0.85em;
+  color: #a7a1b5;
+}
+
+.wearing {
+  margin: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background-color: #221f28;
+}
+
+.wearing-art {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px;
+  border-radius: 10px;
+}
+
+.wearing-art > * {
+  border-radius: 8px;
+  background-color: #16141a;
+}
+
+.wearing-title {
+  font-weight: 700;
+}
+
+/* Card page */
+
+.art-hero {
+  border-radius: 14px;
+}
+
+.state-strip flowboxchild {
+  padding: 0;
+  border-radius: 10px;
+  background: none;
+}
+
+.state-chip {
+  padding: 6px 6px 8px 6px;
+  border-radius: 10px;
+  background-color: #1d1b22;
+  border: 1px solid transparent;
+}
+
+.state-strip flowboxchild:hover .state-chip {
+  background-color: #25222b;
+}
+
+.state-strip flowboxchild:selected .state-chip {
+  background-color: #2a2731;
+  border-color: rgba(236, 232, 242, 0.45);
+}
+
+.chip-art {
+  border-radius: 6px;
+  background-color: #16141a;
+}
+
+.chip-name {
+  font-size: 0.75em;
+  color: #a7a1b5;
+}
+
+.fact {
+  color: #c3bdcf;
+}
+
+.problem {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: rgba(245, 194, 120, 0.09);
+  color: #f2dcb8;
+}
+
+.snippet {
+  padding: 12px;
+  font-size: 0.9em;
+}
+
+.snippet-box {
+  padding: 4px;
+}
+
+selection {
+  background-color: rgba(201, 182, 255, 0.35);
+}
+
+.loading-spinner {
+  min-width: 32px;
+  min-height: 32px;
+}

@@ -1,0 +1,23 @@
+[package]
+name = "mousex-gtk"
+description = "Use your Mouse X cursor skins on Linux (GTK app)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mousex-linux-gtk"
+path = "src/main.rs"
+
+[dependencies]
+mousex-core.workspace = true
+adw.workspace = true
+anyhow.workspace = true
+gtk.workspace = true
+rayon.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

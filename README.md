@@ -26,6 +26,18 @@ cargo install --locked --path crates/cli                # installs ~/.cargo/bin/
 mousex-linux completions zsh > ~/.local/share/zsh/site-functions/_mousex-linux   # optional
 ```
 
+## The app
+
+```sh
+sudo pacman -S --needed gtk4 libadwaita                 # Debian/Ubuntu: libgtk-4-dev libadwaita-1-dev (1.7+)
+cargo install --locked --path crates/gtk                # installs ~/.cargo/bin/mousex-linux-gtk
+```
+
+`mousex-linux-gtk` shows every skin you own as a card with its cursor animating. Open a card
+to see all its states, pick a size and Apply; the skin you are wearing is the foil card.
+Reset, Sync, Desktop Check (the `doctor`) and the niri opt-in with its backups are all there.
+It calls the same library as the CLI, so both always agree.
+
 ## Usage
 
 ```sh

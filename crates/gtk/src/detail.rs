@@ -1,0 +1,598 @@
+//! A card taken out of the binder: every state animating, the options the
+//! converter takes, and Apply. Numbers on the card back are tabular.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use adw::prelude::*;
+use mousex_core::actions::{self, BuildRequest, Dirs};
+use mousex_core::apply::{self, Desktop, Target};
+use mousex_core::convert::{DEFAULT_SIZES, Options};
+use mousex_core::render::SizedCursor;
+use mousex_core::{PointerState, theme};
+
+use crate::library::{self, Card, Shelf};
+use crate::preview::Anim;
+use crate::window::{Win, run_bg};
+
+const HERO: i32 = 96;
+const CHIP: i32 = 40;
+
+type Previews = Rc<RefCell<Vec<(PointerState, Option<Arc<SizedCursor>>)>>>;
+
+struct Ui {
+    card: Card,
+    hero: Anim,
+    foil_frame: gtk::Box,
+    status: gtk::Label,
+    chips: gtk::FlowBox,
+    previews: Previews,
+    variant: Cell<usize>,
+    size: adw::ComboRow,
+    scale: adw::SwitchRow,
+    apply: gtk::Button,
+    remove: gtk::Button,
+    hotspot: gtk::Label,
+}
+
+pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
+    let card = win.lib.borrow().as_ref()?.cards.get(index)?.clone();
+    let applied_size = {
+        let lib = win.lib.borrow();
+        let lib = lib.as_ref()?;
+        let wearing = lib.applied_card().is_some_and(|c| c.id == card.id);
+        lib.applied().filter(|_| wearing).map(|a| a.size)
+    };
+
+    let hero = Anim::new(HERO);
+    let hero_box = gtk::Box::builder()
+        .css_classes(["art", "art-hero"])
+        .width_request(232)
+        .height_request(232)
+        .valign(gtk::Align::Start)
+        .build();
+    hero.image.set_hexpand(true);
+    hero_box.append(&hero.image);
+    // The foil is a frame around the art, the same material as the binder.
+    let foil_frame = gtk::Box::builder()
+        .css_classes(["foil-frame"])
+        .valign(gtk::Align::Start)
+        .halign(gtk::Align::Start)
+        .build();
+    foil_frame.append(&hero_box);
+
+    let name = gtk::Label::builder()
+        .label(&card.title)
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["title-1"])
+        .build();
+    let type_line = gtk::Label::builder()
+        .label(card.type_line())
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["type-line"])
+        .build();
+    let status = gtk::Label::builder().xalign(0.0).build();
+    let info = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .valign(gtk::Align::Center)
+        .hexpand(true)
+        .build();
+    info.append(&name);
+    if let Some(author) = card
+        .skin
+        .as_ref()
+        .map(|s| s.author.trim())
+        .filter(|a| !a.is_empty())
+    {
+        info.append(
+            &gtk::Label::builder()
+                .label(format!("by {author}"))
+                .xalign(0.0)
+                .css_classes(["dim-label"])
+                .build(),
+        );
+    }
+    info.append(&type_line);
+    info.append(&status);
+
+    // Wraps the info under the art when the window is narrow.
+    let hero_row = adw::WrapBox::builder()
+        .child_spacing(28)
+        .line_spacing(20)
+        .css_classes(["hero"])
+        .build();
+    info.set_width_request(220);
+    hero_row.append(&foil_frame);
+    hero_row.append(&info);
+
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(32)
+        .margin_top(28)
+        .margin_bottom(32)
+        .margin_start(24)
+        .margin_end(24)
+        .build();
+    body.append(&hero_row);
+    // Options sit right under the art: Apply uses them, so they stay in view.
+    let mut options_anchor: Option<gtk::Widget> = Some(hero_row.clone().upcast());
+    if let Some(why) = problem_text(&card) {
+        options_anchor = None;
+        body.append(
+            &gtk::Label::builder()
+                .label(why)
+                .wrap(true)
+                .xalign(0.0)
+                .css_classes(["problem"])
+                .build(),
+        );
+    }
+
+    let chips = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .homogeneous(true)
+        .min_children_per_line(3)
+        .max_children_per_line(8)
+        .column_spacing(8)
+        .row_spacing(8)
+        .css_classes(["state-strip"])
+        .build();
+    if card.skin.is_some() {
+        let states = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        states.append(
+            &gtk::Label::builder()
+                .label("States")
+                .xalign(0.0)
+                .css_classes(["heading"])
+                .build(),
+        );
+        states.append(&chips);
+        body.append(&states);
+    }
+
+    // Options
+    let options = adw::PreferencesGroup::builder().title("Options").build();
+    let variant_names: Vec<String> = card
+        .skin
+        .as_ref()
+        .map(|s| s.variants.iter().map(|v| v.name.clone()).collect())
+        .unwrap_or_default();
+    let variant_row = (variant_names.len() > 1).then(|| {
+        let names: Vec<&str> = variant_names.iter().map(String::as_str).collect();
+        adw::ComboRow::builder()
+            .title("Variant")
+            .model(&gtk::StringList::new(&names))
+            .build()
+    });
+    if let Some(r) = &variant_row {
+        options.add(r);
+    }
+    let size_labels: Vec<String> = DEFAULT_SIZES.iter().map(|s| format!("{s} px")).collect();
+    let size_strs: Vec<&str> = size_labels.iter().map(String::as_str).collect();
+    let size = adw::ComboRow::builder()
+        .title("Size")
+        .subtitle("The cursor size your desktop uses; all sizes are installed")
+        .model(&gtk::StringList::new(&size_strs))
+        .selected(
+            applied_size
+                .and_then(|s| DEFAULT_SIZES.iter().position(|&x| x == s))
+                .unwrap_or(0) as u32,
+        )
+        .build();
+    options.add(&size);
+    let scale = adw::SwitchRow::builder()
+        .title("Use the Skin's Own Scale")
+        .subtitle("Some skins ask to be drawn larger than the size you pick")
+        .build();
+    options.add(&scale);
+    if card.convertible() {
+        body.insert_child_after(&options, options_anchor.as_ref());
+    }
+
+    // Card back
+    let back = adw::PreferencesGroup::builder().title("Card Back").build();
+    let hotspot = gtk::Label::builder()
+        .css_classes(["fact", "numeric"])
+        .selectable(true)
+        .build();
+    let hotspot_row = adw::ActionRow::builder()
+        .title("Hotspot")
+        .subtitle("Across and down, from the top left")
+        .build();
+    hotspot_row.add_suffix(&hotspot);
+    back.add(&hotspot_row);
+    fact(&back, "Set number", &card.set_number());
+    if let Some(skin) = &card.skin {
+        let states = skin.variants.first().map_or(0, |v| v.pointers.len());
+        fact(&back, "States", &format!("{states} of 16"));
+        fact(&back, "Variants", &skin.variants.len().to_string());
+        if let Some(a) = &card.arrow {
+            fact(&back, "Arrow frames", &a.frames.len().to_string());
+            let total: u32 = a.frames.iter().map(|f| f.delay_ms).sum();
+            if a.frames.len() > 1 {
+                fact(&back, "Loop length", &format!("{total} ms"));
+            }
+        }
+        fact(
+            &back,
+            "Scaling",
+            if skin.anti_aliasing {
+                "Smooth"
+            } else {
+                "Pixel art, kept crisp"
+            },
+        );
+        if skin.locked {
+            fact(&back, "Remixing", "Not allowed by the author");
+        }
+        let desc = skin.description.trim();
+        if !desc.is_empty() {
+            back.add(
+                &adw::ActionRow::builder()
+                    .title("Description")
+                    .subtitle(desc)
+                    .subtitle_selectable(true)
+                    .build(),
+            );
+        }
+    }
+    body.append(&back);
+
+    // Actions, always visible at the bottom.
+    let apply_btn = gtk::Button::builder()
+        .label("Apply")
+        .css_classes(["pill", "suggested-action"])
+        .sensitive(card.convertible())
+        .build();
+    let remove_btn = gtk::Button::builder()
+        .label("Remove Theme")
+        .css_classes(["pill", "destructive-action"])
+        .visible(false)
+        .build();
+    let actions_box = gtk::Box::builder()
+        .spacing(12)
+        .halign(gtk::Align::Center)
+        .margin_top(12)
+        .margin_bottom(12)
+        .build();
+    actions_box.append(&remove_btn);
+    actions_box.append(&apply_btn);
+
+    let clamp = adw::Clamp::builder().maximum_size(780).child(&body).build();
+    let scroller = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(&clamp)
+        .build();
+    let header = adw::HeaderBar::builder()
+        .title_widget(&adw::WindowTitle::new(&card.title, &card.set_number()))
+        .build();
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.set_content(Some(&scroller));
+    if card.shelf != Shelf::Void {
+        view.add_bottom_bar(&actions_box);
+    } else {
+        body.append(&actions_box);
+    }
+    let page = adw::NavigationPage::builder()
+        .title(&card.title)
+        .child(&view)
+        .build();
+
+    let ui = Rc::new(Ui {
+        card,
+        hero,
+        foil_frame,
+        status,
+        chips,
+        previews: Rc::default(),
+        variant: Cell::new(0),
+        size,
+        scale,
+        apply: apply_btn,
+        remove: remove_btn,
+        hotspot,
+    });
+    wire(win, &ui, variant_row.as_ref());
+    ui.sync(win);
+    ui.load_previews();
+    Some(page)
+}
+
+/// A card-back row. Numbers and ids are set in tabular mono; words are not.
+fn fact(group: &adw::PreferencesGroup, title: &str, value: &str) -> gtk::Label {
+    let numeric = value.is_empty() || value.starts_with(|c: char| c.is_ascii_digit() || c == '#');
+    let label = gtk::Label::builder()
+        .label(value)
+        .css_classes(if numeric {
+            ["fact", "numeric"]
+        } else {
+            ["fact-text", "dim-label"]
+        })
+        .selectable(true)
+        .build();
+    let row = adw::ActionRow::builder().title(title).build();
+    row.add_suffix(&label);
+    group.add(&row);
+    label
+}
+
+fn problem_text(card: &Card) -> Option<&'static str> {
+    if card.shelf == Shelf::Void {
+        return Some(
+            "Steam no longer has this skin (unsubscribed?). Its installed theme keeps working \
+             until you remove it.",
+        );
+    }
+    if card.skin.is_some() && card.arrow.is_none() {
+        return Some(
+            "This skin is procedural: Mouse X draws it with code while it runs, so there are no \
+             images to convert.",
+        );
+    }
+    if card.skin.is_none() {
+        return Some("This skin file could not be read. Steam may still be downloading it.");
+    }
+    None
+}
+
+fn wire(win: &Rc<Win>, ui: &Rc<Ui>, variant_row: Option<&adw::ComboRow>) {
+    let u = ui.clone();
+    ui.chips.connect_selected_children_changed(move |flow| {
+        if let Some(child) = flow.selected_children().first() {
+            u.show_state(child.index() as usize);
+        }
+    });
+    if let Some(row) = variant_row {
+        let u = ui.clone();
+        row.connect_selected_notify(move |r| {
+            u.variant.set(r.selected() as usize);
+            u.load_previews();
+        });
+    }
+    let (u, weak) = (ui.clone(), win.weak());
+    ui.size.connect_selected_notify(move |_| {
+        if let Some(w) = weak.upgrade() {
+            u.sync(&w);
+        }
+    });
+    let (u, weak) = (ui.clone(), win.weak());
+    ui.apply.connect_clicked(move |_| {
+        if let Some(w) = weak.upgrade() {
+            u.do_apply(&w);
+        }
+    });
+    let (u, weak) = (ui.clone(), win.weak());
+    ui.remove.connect_clicked(move |_| {
+        if let Some(w) = weak.upgrade() {
+            u.confirm_remove(&w);
+        }
+    });
+}
+
+impl Ui {
+    fn selected_size(&self) -> u32 {
+        DEFAULT_SIZES
+            .get(self.size.selected() as usize)
+            .copied()
+            .unwrap_or(24)
+    }
+
+    /// Status line, foil and buttons from the current state.
+    fn sync(&self, win: &Win) {
+        let lib = win.lib.borrow();
+        let Some(lib) = lib.as_ref() else { return };
+        let installed = lib.installed(&self.card.id);
+        let applied = lib
+            .applied()
+            .filter(|_| lib.applied_card().is_some_and(|c| c.id == self.card.id));
+        let (text, class) = match (applied, installed) {
+            (Some(a), _) => (format!("Wearing at {} px", a.size), "status-foil"),
+            (None, Some(_)) => ("Installed, not in use".to_string(), "status-plain"),
+            (None, None) => ("Not installed yet".to_string(), "status-dim"),
+        };
+        self.status.set_label(&text);
+        self.status
+            .set_css_classes(&["status", class, "caption-heading"]);
+        if applied.is_some() {
+            self.foil_frame.add_css_class("foil");
+        } else {
+            self.foil_frame.remove_css_class("foil");
+        }
+        let same = applied.is_some_and(|a| a.size == self.selected_size());
+        self.apply
+            .set_label(if same { "Apply Again" } else { "Apply" });
+        self.remove
+            .set_visible(installed.is_some() && applied.is_none());
+    }
+
+    fn load_previews(self: &Rc<Self>) {
+        let Some(skin) = self.card.skin.clone() else {
+            self.hero.set(self.card.arrow.as_deref());
+            return;
+        };
+        let variant = self.variant.get();
+        let u = self.clone();
+        run_bg(
+            move || library::state_previews(&skin, variant, (HERO * 2) as u32),
+            move |list| u.show_previews(list),
+        );
+    }
+
+    fn show_previews(&self, list: Vec<(PointerState, Result<SizedCursor, String>)>) {
+        self.chips.remove_all();
+        let mut previews = Vec::with_capacity(list.len());
+        for (state, r) in list {
+            let cursor = r.ok().map(Arc::new);
+            let anim = Anim::new(CHIP);
+            anim.set(cursor.as_deref());
+            let chip = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(6)
+                .css_classes(["state-chip"])
+                .build();
+            let art = gtk::Box::builder()
+                .css_classes(["chip-art"])
+                .height_request(56)
+                .build();
+            anim.image.set_hexpand(true);
+            if cursor.is_some() {
+                art.append(&anim.image);
+            } else {
+                art.append(
+                    &gtk::Image::builder()
+                        .icon_name("dialog-warning-symbolic")
+                        .hexpand(true)
+                        .css_classes(["dim-label"])
+                        .tooltip_text("This state can't be converted")
+                        .build(),
+                );
+            }
+            chip.append(&art);
+            chip.append(
+                &gtk::Label::builder()
+                    .label(theme::file_name(state))
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .css_classes(["chip-name", "numeric"])
+                    .build(),
+            );
+            self.chips.append(&chip);
+            if let Some(child) = chip.parent() {
+                child.update_property(&[gtk::accessible::Property::Label(theme::file_name(state))]);
+            }
+            previews.push((state, cursor));
+        }
+        *self.previews.borrow_mut() = previews;
+        if let Some(first) = self.chips.child_at_index(0) {
+            self.chips.select_child(&first);
+        }
+        self.show_state(0);
+    }
+
+    fn show_state(&self, i: usize) {
+        let previews = self.previews.borrow();
+        let Some((_, cursor)) = previews.get(i) else {
+            return;
+        };
+        self.hero.set(cursor.as_deref());
+        // As a share of the image, so it reads the same at every size.
+        self.hotspot
+            .set_label(&cursor.as_ref().map_or_else(String::new, |c| {
+                let pct = |v: u32, of: u32| (v as f32 * 100.0 / of.max(1) as f32).round();
+                format!(
+                    "{}% across, {}% down",
+                    pct(c.xhot, c.width),
+                    pct(c.yhot, c.height)
+                )
+            }));
+    }
+
+    fn do_apply(self: &Rc<Self>, win: &Rc<Win>) {
+        let Some(entry) = self.card.entry.clone() else {
+            return;
+        };
+        let size = self.selected_size();
+        let req = BuildRequest {
+            variant: Some(self.variant.get().to_string()),
+            options: Options {
+                respect_skin_scale: self.scale.is_active(),
+                ..Options::default()
+            },
+        };
+        self.apply.set_sensitive(false);
+        let (u, weak) = (self.clone(), win.weak());
+        run_bg(
+            move || -> anyhow::Result<(Vec<String>, Vec<String>)> {
+                let report = actions::build(&Dirs::from_env()?, &entry, &req)?;
+                let notes = apply::apply(
+                    &Target::from_env()?,
+                    &apply::System,
+                    Desktop::detect(),
+                    &report.installed.slug,
+                    size,
+                )?;
+                Ok((report.notes, notes))
+            },
+            move |r| {
+                u.apply.set_sensitive(true);
+                let Some(w) = weak.upgrade() else { return };
+                match r {
+                    Ok((build_notes, apply_notes)) => {
+                        w.refresh_state();
+                        u.sync(&w);
+                        let toast = w.toast(&format!("Now wearing {} at {size} px", u.card.title));
+                        if apply_notes.iter().any(|n| n.starts_with("niri: run")) {
+                            toast.set_button_label(Some("Set Up niri"));
+                            let weak = w.weak();
+                            toast.connect_button_clicked(move |_| {
+                                if let Some(w) = weak.upgrade() {
+                                    w.show_niri();
+                                }
+                            });
+                        } else if !build_notes.is_empty() {
+                            toast.set_button_label(Some("Details"));
+                            let weak = w.weak();
+                            toast.connect_button_clicked(move |_| {
+                                if let Some(w) = weak.upgrade() {
+                                    w.notes_dialog("Conversion notes", &build_notes);
+                                }
+                            });
+                        }
+                    }
+                    Err(e) => w.error("Could not apply this skin", &e.to_string()),
+                }
+            },
+        );
+    }
+
+    fn confirm_remove(self: &Rc<Self>, win: &Rc<Win>) {
+        let slug = {
+            let lib = win.lib.borrow();
+            match lib.as_ref().and_then(|l| l.installed(&self.card.id)) {
+                Some(i) => i.slug.clone(),
+                None => return,
+            }
+        };
+        let d = adw::AlertDialog::new(
+            Some("Remove this theme?"),
+            Some(&format!(
+                "Deletes the installed theme {slug}. The skin stays in your library, so you can \
+                 apply it again at any time."
+            )),
+        );
+        d.add_responses(&[("cancel", "Cancel"), ("remove", "Remove")]);
+        d.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+        d.set_default_response(Some("cancel"));
+        d.set_close_response("cancel");
+        let (u, weak) = (self.clone(), win.weak());
+        d.connect_response(Some("remove"), move |_, _| {
+            let slug = slug.clone();
+            let (u, weak) = (u.clone(), weak.clone());
+            run_bg(
+                move || -> anyhow::Result<Vec<String>> {
+                    Ok(actions::remove(&Dirs::from_env()?, Some(&slug))?)
+                },
+                move |r| {
+                    let Some(w) = weak.upgrade() else { return };
+                    match r {
+                        Ok(_) => {
+                            w.toast(&format!("Removed {}", u.card.title));
+                            w.refresh_state();
+                            if u.card.shelf == Shelf::Void {
+                                w.nav.pop();
+                            } else {
+                                u.sync(&w);
+                            }
+                        }
+                        Err(e) => w.error("Could not remove the theme", &e.to_string()),
+                    }
+                },
+            );
+        });
+        d.present(Some(&win.window));
+    }
+}
