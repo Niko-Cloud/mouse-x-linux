@@ -1,6 +1,6 @@
-//! The main window: a sidebar of shelves and setup pages, and a content
-//! area holding the binder (with card pages pushed on top), Desktop check
-//! and niri. Owns the loaded `Library` and every cross-page action.
+//! The main window: a sidebar of shelves and Desktop Check, and a content
+//! area holding the binder (with card pages pushed on top) and Desktop
+//! Check. Owns the loaded `Library` and every cross-page action.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -11,7 +11,42 @@ use gtk::{gio, glib};
 use crate::binder::{Binder, Category};
 use crate::library::{self, Library};
 use crate::preview::Anim;
-use crate::{detail, doctor_page, niri_page};
+use crate::{detail, doctor_page};
+use mousex_core::apply::{self, Desktop, Target};
+
+/// What wear() did besides applying.
+pub struct Worn {
+    /// niri now hands this cursor to the apps it starts. Apps started
+    /// earlier (and launchers that pass their own environment on, like a
+    /// shell bar started at login) keep the old size until they restart.
+    pub niri: bool,
+    /// niri could not be updated; the rest of the desktop was.
+    pub niri_error: Option<String>,
+}
+
+/// Blocking: wear an installed theme everywhere. On niri this also points
+/// niri's own cursor setting at it, because niri hands that setting to the
+/// X11 apps it starts (Steam). Take Off (apply::reset) undoes both, and
+/// niri::enable backs config.kdl up before its one-line change.
+pub fn wear(slug: &str, size: u32) -> anyhow::Result<Worn> {
+    let t = Target::from_env()?;
+    apply::apply(&t, &apply::System, Desktop::detect(), slug, size)?;
+    let mut worn = Worn {
+        niri: false,
+        niri_error: None,
+    };
+    if let Some(n) = &t.niri {
+        if n.enabled() {
+            worn.niri = true; // apply() already updated mousex.kdl
+        } else {
+            match n.enable(&apply::System, slug, size) {
+                Ok(_) => worn.niri = true,
+                Err(e) => worn.niri_error = Some(e.to_string()),
+            }
+        }
+    }
+    Ok(worn)
+}
 
 /// Run `work` on a worker thread and `done` back on the main thread.
 pub fn run_bg<T: Send + 'static>(
@@ -45,7 +80,6 @@ pub struct Win {
     doctor_dot: gtk::Image,
     wearing: Wearing,
     doctor: doctor_page::DoctorPage,
-    niri: niri_page::NiriPage,
     sidebar: gtk::ListBox,
 }
 
@@ -94,14 +128,12 @@ impl Win {
         let nav = adw::NavigationView::new();
         nav.add(&binder.page);
         let doctor = doctor_page::DoctorPage::new();
-        let niri = niri_page::NiriPage::new();
         let stack = gtk::Stack::builder()
             .transition_type(gtk::StackTransitionType::Crossfade)
             .transition_duration(120)
             .build();
         stack.add_named(&nav, Some("binder"));
         stack.add_named(&doctor.root, Some("doctor"));
-        stack.add_named(&niri.root, Some("niri"));
         let content_page = adw::NavigationPage::builder()
             .title("Skins")
             .child(&stack)
@@ -143,7 +175,6 @@ impl Win {
             doctor_dot,
             wearing,
             doctor,
-            niri,
             sidebar,
         });
         win.connect();
@@ -226,7 +257,7 @@ impl Win {
         self.update_marks();
         self.doctor.refresh(self); // again, now that skin titles are known
         // Debug builds only: open a page at startup for headless screenshots
-        // (MOUSEX_GTK_PAGE=card:<n> | doctor | niri).
+        // (MOUSEX_GTK_PAGE=card:<n> | doctor).
         if cfg!(debug_assertions)
             && let Ok(p) = std::env::var("MOUSEX_GTK_PAGE")
         {
@@ -252,7 +283,6 @@ impl Win {
                         self.sidebar.select_row(Some(&row));
                     }
                 }
-                _ if p == "niri" => self.show_niri(),
                 _ => {}
             }
         }
@@ -266,7 +296,6 @@ impl Win {
         }
         self.update_marks();
         self.doctor.refresh(self);
-        self.niri.refresh(self);
     }
 
     fn update_marks(&self) {
@@ -315,10 +344,6 @@ impl Win {
         }
     }
 
-    pub fn niri_show(self: &Rc<Self>, info: niri_page::Info) {
-        self.niri.show(self, info);
-    }
-
     fn select_row(self: &Rc<Self>, index: i32) {
         match index {
             0..=3 => {
@@ -326,22 +351,12 @@ impl Win {
                 self.binder.set_category(SHELVES[index as usize].0);
                 self.stack.set_visible_child_name("binder");
             }
-            4 => {
+            _ => {
                 self.stack.set_visible_child_name("doctor");
                 self.doctor.refresh(self);
             }
-            _ => {
-                self.stack.set_visible_child_name("niri");
-                self.niri.refresh(self);
-            }
         }
         self.split.set_show_content(true);
-    }
-
-    pub fn show_niri(&self) {
-        if let Some(row) = self.sidebar.row_at_index(5) {
-            self.sidebar.select_row(Some(&row));
-        }
     }
 
     /// Open the card of the skin you are wearing (its page has Apply Again).
@@ -426,11 +441,6 @@ fn sidebar_list() -> (gtk::ListBox, Vec<gtk::Label>, gtk::Image) {
         .build();
     let doctor = row("checkbox-checked-symbolic", "Desktop Check", Some(&dot));
     list.append(&doctor);
-    list.append(&row(
-        "preferences-desktop-display-symbolic",
-        "niri",
-        None::<&gtk::Widget>,
-    ));
     (list, counts, dot)
 }
 

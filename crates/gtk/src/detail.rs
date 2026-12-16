@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use adw::prelude::*;
 use mousex_core::actions::{self, BuildRequest, Dirs};
-use mousex_core::apply::{self, Desktop, Target};
+use mousex_core::apply::{self, Applied, Desktop, Target};
 use mousex_core::convert::{Options, SIZE_CHOICES};
 use mousex_core::render::SizedCursor;
 use mousex_core::{PointerState, theme};
@@ -32,8 +32,12 @@ struct Ui {
     size: adw::ComboRow,
     scale: adw::SwitchRow,
     apply: gtk::Button,
+    take_off: gtk::Button,
     remove: gtk::Button,
     hotspot: gtk::Label,
+    /// The page's own toasts, shown above the action bar so they never
+    /// cover Apply.
+    toasts: adw::ToastOverlay,
 }
 
 pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
@@ -248,6 +252,12 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
         .css_classes(["pill", "suggested-action"])
         .sensitive(card.convertible())
         .build();
+    let take_off_btn = gtk::Button::builder()
+        .label("Take Off")
+        .tooltip_text("Go back to the cursor you had before mousex-linux")
+        .css_classes(["pill"])
+        .visible(false)
+        .build();
     let remove_btn = gtk::Button::builder()
         .label("Remove Theme")
         .css_classes(["pill", "destructive-action"])
@@ -260,6 +270,7 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
         .margin_bottom(12)
         .build();
     actions_box.append(&remove_btn);
+    actions_box.append(&take_off_btn);
     actions_box.append(&apply_btn);
 
     let clamp = adw::Clamp::builder().maximum_size(780).child(&body).build();
@@ -272,7 +283,9 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
         .build();
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
-    view.set_content(Some(&scroller));
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&scroller));
+    view.set_content(Some(&toasts));
     if card.shelf != Shelf::Void {
         view.add_bottom_bar(&actions_box);
     } else {
@@ -294,8 +307,10 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
         size,
         scale,
         apply: apply_btn,
+        take_off: take_off_btn,
         remove: remove_btn,
         hotspot,
+        toasts,
     });
     wire(win, &ui, variant_row.as_ref());
     ui.sync(win);
@@ -367,6 +382,12 @@ fn wire(win: &Rc<Win>, ui: &Rc<Ui>, variant_row: Option<&adw::ComboRow>) {
         }
     });
     let (u, weak) = (ui.clone(), win.weak());
+    ui.take_off.connect_clicked(move |_| {
+        if let Some(w) = weak.upgrade() {
+            u.take_off(&w);
+        }
+    });
+    let (u, weak) = (ui.clone(), win.weak());
     ui.remove.connect_clicked(move |_| {
         if let Some(w) = weak.upgrade() {
             u.confirm_remove(&w);
@@ -408,6 +429,7 @@ impl Ui {
             .set_label(if same { "Apply Again" } else { "Apply" });
         self.remove
             .set_visible(installed.is_some() && applied.is_none());
+        self.take_off.set_visible(applied.is_some());
     }
 
     fn load_previews(self: &Rc<Self>) {
@@ -504,47 +526,120 @@ impl Ui {
             }
             .with_size(size),
         };
+        let before = win.lib.borrow().as_ref().and_then(|l| l.applied().cloned());
         self.apply.set_sensitive(false);
         let (u, weak) = (self.clone(), win.weak());
         run_bg(
-            move || -> anyhow::Result<(Vec<String>, Vec<String>)> {
+            move || -> anyhow::Result<(Vec<String>, crate::window::Worn)> {
                 let report = actions::build(&Dirs::from_env()?, &entry, &req)?;
-                let notes = apply::apply(
-                    &Target::from_env()?,
-                    &apply::System,
-                    Desktop::detect(),
-                    &report.installed.slug,
-                    size,
-                )?;
-                Ok((report.notes, notes))
+                let worn = crate::window::wear(&report.installed.slug, size)?;
+                Ok((report.notes, worn))
             },
             move |r| {
                 u.apply.set_sensitive(true);
                 let Some(w) = weak.upgrade() else { return };
                 match r {
-                    Ok((build_notes, apply_notes)) => {
+                    // The status line already says "Wearing at N px", so a
+                    // toast only appears when there is more to tell.
+                    Ok((notes, worn)) => {
                         w.refresh_state();
                         u.sync(&w);
-                        let toast = w.toast(&format!("Now wearing {} at {size} px", u.card.title));
-                        if apply_notes.iter().any(|n| n.starts_with("niri: run")) {
-                            toast.set_button_label(Some("Set Up niri"));
-                            let weak = w.weak();
+                        let changed = {
+                            let lib = w.lib.borrow();
+                            let now = lib.as_ref().and_then(|l| l.applied());
+                            now.map(|a| (&a.slug, a.size))
+                                != before.as_ref().map(|a| (&a.slug, a.size))
+                        };
+                        if let Some(e) = worn.niri_error {
+                            u.toast_details(
+                                &w,
+                                "Applied, but niri could not be updated",
+                                "niri",
+                                vec![e],
+                            );
+                        } else if worn.niri && changed {
+                            // Measured on niri + noctalia: Steam inherits the
+                            // bar's login-time XCURSOR_SIZE, so only a fresh
+                            // login (or restarting the bar) reaches it.
+                            u.toast("Steam and apps from your launcher update after you log out and back in");
+                        } else if !notes.is_empty() {
+                            u.toast_details(&w, "Applied with notes", "Conversion notes", notes);
+                        }
+                    }
+                    Err(e) => w.error("Could not apply this skin", &e.to_string()),
+                }
+            },
+        );
+    }
+
+    fn toast(&self, title: &str) -> adw::Toast {
+        let toast = adw::Toast::builder().title(title).timeout(4).build();
+        self.toasts.add_toast(toast.clone());
+        toast
+    }
+
+    fn toast_details(&self, win: &Rc<Win>, title: &str, heading: &str, notes: Vec<String>) {
+        let toast = self.toast(title);
+        toast.set_button_label(Some("Details"));
+        let (weak, heading) = (win.weak(), heading.to_string());
+        toast.connect_button_clicked(move |_| {
+            if let Some(w) = weak.upgrade() {
+                w.notes_dialog(&heading, &notes);
+            }
+        });
+    }
+
+    /// Go back to the cursor from before mousex-linux, niri included,
+    /// with Undo on the toast.
+    fn take_off(self: &Rc<Self>, win: &Rc<Win>) {
+        let undo = win.lib.borrow().as_ref().and_then(|l| l.applied().cloned());
+        self.take_off.set_sensitive(false);
+        let (u, weak) = (self.clone(), win.weak());
+        run_bg(
+            || -> anyhow::Result<Vec<String>> {
+                Ok(apply::reset(
+                    &Target::from_env()?,
+                    &apply::System,
+                    Desktop::detect(),
+                )?)
+            },
+            move |r| {
+                u.take_off.set_sensitive(true);
+                let Some(w) = weak.upgrade() else { return };
+                match r {
+                    Ok(_) => {
+                        w.refresh_state();
+                        u.sync(&w);
+                        let toast = u.toast("Your previous cursor is back");
+                        if let Some(a) = undo {
+                            toast.set_button_label(Some("Undo"));
+                            let (u, weak) = (u.clone(), w.weak());
                             toast.connect_button_clicked(move |_| {
                                 if let Some(w) = weak.upgrade() {
-                                    w.show_niri();
-                                }
-                            });
-                        } else if !build_notes.is_empty() {
-                            toast.set_button_label(Some("Details"));
-                            let weak = w.weak();
-                            toast.connect_button_clicked(move |_| {
-                                if let Some(w) = weak.upgrade() {
-                                    w.notes_dialog("Conversion notes", &build_notes);
+                                    u.wear_again(&w, a.clone());
                                 }
                             });
                         }
                     }
-                    Err(e) => w.error("Could not apply this skin", &e.to_string()),
+                    Err(e) => w.error("Could not take off the cursor", &e.to_string()),
+                }
+            },
+        );
+    }
+
+    /// Undo for Take Off: wear the theme that was on, as it was.
+    fn wear_again(self: &Rc<Self>, win: &Rc<Win>, a: Applied) {
+        let (u, weak) = (self.clone(), win.weak());
+        run_bg(
+            move || crate::window::wear(&a.slug, a.size),
+            move |r| {
+                let Some(w) = weak.upgrade() else { return };
+                match r {
+                    Ok(_) => {
+                        w.refresh_state();
+                        u.sync(&w);
+                    }
+                    Err(e) => w.error("Could not put the cursor back", &e.to_string()),
                 }
             },
         );
@@ -581,12 +676,16 @@ impl Ui {
                     let Some(w) = weak.upgrade() else { return };
                     match r {
                         Ok(_) => {
-                            w.toast(&format!("Removed {}", u.card.title));
+                            let text = format!("Removed {}", u.card.title);
                             w.refresh_state();
+                            // A void card's page closes, so its toast goes
+                            // to the window instead.
                             if u.card.shelf == Shelf::Void {
                                 w.nav.pop();
+                                w.toast(&text);
                             } else {
                                 u.sync(&w);
+                                u.toast(&text);
                             }
                         }
                         Err(e) => w.error("Could not remove the theme", &e.to_string()),

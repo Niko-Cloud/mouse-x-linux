@@ -120,7 +120,6 @@ impl DoctorPage {
 #[derive(Clone, Copy)]
 enum Fix {
     OpenWearing,
-    OpenNiri,
 }
 
 /// The core's checks are worded for the terminal; say the same thing in
@@ -152,8 +151,10 @@ fn words(
         }
         "niri" if failing && detail.contains("niri apply") => (
             "niri".into(),
-            "Not set up, so X11 apps like Steam keep the old cursor (opt-in)".into(),
-            Some(("Open niri", Fix::OpenNiri)),
+            "Not using your skin yet, so Steam and other X11 apps keep the old cursor. \
+             Apply your skin again to fix it."
+                .into(),
+            Some(("Open Skin", Fix::OpenWearing)),
         ),
         "Steam" if c.status == Status::Ok => ("Steam".into(), "Found".into(), None),
         "Session" => {
@@ -238,7 +239,6 @@ fn row(win: &Rc<Win>, c: &Check, titles: &HashMap<String, String>) -> adw::Actio
             let Some(w) = weak.upgrade() else { return };
             match fix {
                 Fix::OpenWearing => w.open_wearing(),
-                Fix::OpenNiri => w.show_niri(),
             }
         });
         row.add_suffix(&b);

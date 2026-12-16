@@ -9,7 +9,6 @@ mod binder;
 mod detail;
 mod doctor_page;
 mod library;
-mod niri_page;
 mod preview;
 mod window;
 

@@ -7,7 +7,6 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use mousex_core::actions::{self, Dirs, SyncResult};
-use mousex_core::apply::{self, Desktop, Target};
 use mousex_core::{Catalog, paths};
 
 use crate::library::{CARD_CELL, Card, Library, Shelf};
@@ -67,7 +66,6 @@ pub struct Binder {
     search: gtk::SearchEntry,
     search_bar: gtk::SearchBar,
     sync_btn: gtk::Button,
-    reset_btn: gtk::Button,
     views: Rc<RefCell<Vec<CardView>>>,
     filter: Rc<RefCell<Filter>>,
     open: OpenFn,
@@ -117,14 +115,8 @@ impl Binder {
             .label("Sync")
             .tooltip_text("Rebuild Skins Updated on the Workshop")
             .build();
-        let reset_btn = gtk::Button::builder()
-            .label("Reset")
-            .tooltip_text("Go back to the cursor you had before mousex-linux")
-            .visible(false)
-            .build();
         header.pack_start(&search_btn);
         header.pack_end(&sync_btn);
-        header.pack_end(&reset_btn);
 
         let search = gtk::SearchEntry::builder()
             .placeholder_text("Search by name or Workshop id")
@@ -155,7 +147,6 @@ impl Binder {
             search,
             search_bar,
             sync_btn,
-            reset_btn,
             views: Rc::default(),
             filter: Rc::default(),
             open: Rc::default(),
@@ -190,7 +181,7 @@ impl Binder {
         *self.open.borrow_mut() = Some(Box::new(f));
     }
 
-    /// Search, Sync and Reset need the window (toasts, state refresh).
+    /// Search and Sync need the window (toasts, state refresh).
     pub fn connect_actions(&self, win: &Rc<Win>) {
         let weak = win.weak();
         self.search.connect_search_changed(move |e| {
@@ -246,45 +237,6 @@ impl Binder {
                             w.refresh_state();
                         }
                         Err(e) => w.error("Sync failed", &e.to_string()),
-                    }
-                },
-            );
-        });
-
-        let weak = win.weak();
-        self.reset_btn.connect_clicked(move |btn| {
-            let Some(w) = weak.upgrade() else { return };
-            // Remember what was applied so the toast can undo the reset.
-            let undo = w.lib.borrow().as_ref().and_then(|l| l.applied().cloned());
-            btn.set_sensitive(false);
-            let weak = w.weak();
-            let btn = btn.clone();
-            run_bg(
-                || -> anyhow::Result<Vec<String>> {
-                    Ok(apply::reset(
-                        &Target::from_env()?,
-                        &apply::System,
-                        Desktop::detect(),
-                    )?)
-                },
-                move |r| {
-                    btn.set_sensitive(true);
-                    let Some(w) = weak.upgrade() else { return };
-                    match r {
-                        Ok(_) => {
-                            let toast = w.toast("Your previous cursor is back");
-                            if let Some(a) = undo {
-                                toast.set_button_label(Some("Undo"));
-                                let weak = w.weak();
-                                toast.connect_button_clicked(move |_| {
-                                    if let Some(w) = weak.upgrade() {
-                                        reapply(&w, a.clone());
-                                    }
-                                });
-                            }
-                            w.refresh_state();
-                        }
-                        Err(e) => w.error("Could not reset the cursor", &e.to_string()),
                     }
                 },
             );
@@ -349,7 +301,6 @@ impl Binder {
             v.status
                 .set_css_classes(&["status", class, "caption-heading"]);
         }
-        self.reset_btn.set_visible(lib.applied().is_some());
         self.refilter();
     }
 
@@ -410,29 +361,6 @@ impl Binder {
         self.empty.set_description(Some(&desc));
         self.stack.set_visible_child_name("empty");
     }
-}
-
-/// Apply an already installed theme again (Undo after Reset).
-fn reapply(win: &Rc<Win>, a: mousex_core::apply::Applied) {
-    let weak = win.weak();
-    run_bg(
-        move || -> anyhow::Result<Vec<String>> {
-            Ok(apply::apply(
-                &Target::from_env()?,
-                &apply::System,
-                Desktop::detect(),
-                &a.slug,
-                a.size,
-            )?)
-        },
-        move |r| {
-            let Some(w) = weak.upgrade() else { return };
-            match r {
-                Ok(_) => w.refresh_state(),
-                Err(e) => w.error("Could not undo the reset", &e.to_string()),
-            }
-        },
-    );
 }
 
 fn set_class(w: &impl IsA<gtk::Widget>, class: &str, on: bool) {
