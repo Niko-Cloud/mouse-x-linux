@@ -129,8 +129,10 @@ impl Names {
         let hash = u32_at(d, pos + 2)?;
         let raw = d.get(pos + 6..pos + 6 + 2 * len)?;
         let chars: Vec<u16> = raw
-            .chunks_exact(2)
-            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&c| u16::from_be_bytes(c))
             .collect();
         (qt_hash(&chars) == hash).then(|| (String::from_utf16_lossy(&chars), 6 + 2 * len))
     }

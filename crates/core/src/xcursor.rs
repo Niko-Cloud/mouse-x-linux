@@ -81,7 +81,7 @@ pub fn encode(sizes: &[SizedCursor]) -> Result<Vec<u8>> {
                 put(&mut out, v);
             }
             // Premultiplied RGBA bytes -> premultiplied ARGB u32 LE = bytes B, G, R, A.
-            for px in f.pixmap.data().chunks_exact(4) {
+            for px in f.pixmap.data().as_chunks::<4>().0 {
                 out.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
             }
         }
@@ -144,8 +144,10 @@ pub fn decode(data: &[u8]) -> Result<Vec<Image>> {
             yhot: u32_at(pos + 28)?,
             delay_ms: u32_at(pos + 32)?,
             pixels: bytes
-                .chunks_exact(4)
-                .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&b| u32::from_le_bytes(b))
                 .collect(),
         });
     }
@@ -168,7 +170,7 @@ mod tests {
                 .iter()
                 .map(|(rgba, delay_ms)| {
                     let mut p = Pixmap::new(w, h).expect("pixmap");
-                    for px in p.data_mut().chunks_exact_mut(4) {
+                    for px in p.data_mut().as_chunks_mut::<4>().0 {
                         px.copy_from_slice(rgba);
                     }
                     Frame {
@@ -219,8 +221,10 @@ mod tests {
     fn matches_the_documented_layout() {
         let bytes = encode(&[cursor(32, 1, 1, &[([1, 2, 3, 255], 0)])]).expect("encode");
         let words: Vec<u32> = bytes
-            .chunks_exact(4)
-            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&b| u32::from_le_bytes(b))
             .collect();
         assert_eq!(&bytes[..4], b"Xcur");
         assert_eq!(

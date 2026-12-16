@@ -147,7 +147,7 @@ impl PixelBudget {
 
 /// Straight (non-premultiplied) RGBA8 into a premultiplied pixmap.
 pub(crate) fn pixmap_from_rgba(mut rgba: Vec<u8>, width: u32, height: u32) -> Result<Pixmap> {
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         let a = u16::from(px[3]);
         if a != 255 {
             for c in &mut px[..3] {
