@@ -30,11 +30,11 @@ paths but have not been tried on a real desktop yet; reports welcome.
 
 ## Install
 
-**Arch and derivatives**, from the AUR or from a [release](https://github.com/Niko-Cloud/mouse-x-linux/releases):
+**Arch and derivatives**: download the `.pkg.tar.zst` from the latest
+[release](https://github.com/Niko-Cloud/mouse-x-linux/releases), then:
 
 ```sh
-paru -S mousex-linux                           # or yay -S mousex-linux
-sudo pacman -U mousex-linux-*.pkg.tar.zst      # or a package downloaded from Releases
+sudo pacman -U mousex-linux-*.pkg.tar.zst
 ```
 
 This installs both programs, the app's launcher entry and icon, and shell completions.
