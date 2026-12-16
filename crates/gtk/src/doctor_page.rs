@@ -152,7 +152,7 @@ fn words(
         }
         "niri" if failing && detail.contains("niri apply") => (
             "niri".into(),
-            "Not using mousex cursors yet (opt-in)".into(),
+            "Not set up, so X11 apps like Steam keep the old cursor (opt-in)".into(),
             Some(("Open niri", Fix::OpenNiri)),
         ),
         "Steam" if c.status == Status::Ok => ("Steam".into(), "Found".into(), None),

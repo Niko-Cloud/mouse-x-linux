@@ -132,7 +132,7 @@ impl NiriPage {
             .subtitle(match (&info.applied, info.enabled) {
                 (_, true) => "Every Apply switches niri's cursor live.".to_string(),
                 (Some(_), false) => {
-                    "niri keeps the cursor from your own config until you set this up.".into()
+                    "niri hands its own cursor setting to every app it starts, so X11 apps like Steam keep the old cursor until you set this up.".into()
                 }
                 (None, false) => "Apply a skin first; niri needs a theme to point at.".into(),
             })
@@ -331,7 +331,7 @@ fn confirm_enable(win: &Rc<Win>, n: Niri, planned: &str, a: Applied) {
             let (n, a) = (n.clone(), a.clone());
             change(
                 &w,
-                "niri now uses your mousex cursor",
+                "niri now uses your mousex cursor. Restart Steam and other X11 apps to see it.",
                 "niri config not changed",
                 move || n.enable(&apply::System, &a.slug, a.size),
             );
