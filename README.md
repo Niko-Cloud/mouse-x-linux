@@ -76,15 +76,38 @@ Open **mousex-linux** from your launcher.
 - **Take Off**, on the card you are wearing, brings back the cursor you had before, with Undo.
 - **Get Skins** opens the Mouse X Workshop in Steam. Skins you subscribe to show up by
   themselves when you switch back to the app.
-- **Custom** shows personal cursor themes you made yourself: any Xcursor theme folder named
-  `mousex-custom-<name>` in `~/.local/share/icons`. They apply and take off like the others but
-  stay on your computer; to share a cursor, publish your own art through Mouse X on the Steam
-  Workshop.
+- **Custom** holds personal cursors. **Add Cursor** takes either:
+  - a Linux cursor theme you downloaded: the `.tar.gz`, `.tar.xz`, `.tar.bz2` or `.zip` file
+    itself, or its unpacked folder;
+  - a folder of your own images, built into a theme for you (see below).
+
+  They apply and take off like the others, but stay on your computer. **Remove Theme** on a
+  custom cursor's page deletes it. To share a cursor, publish your own art through Mouse X on
+  the Steam Workshop.
 - **Sync** rebuilds skins their authors updated. **Desktop Check** shows what is set where and
   what to fix.
 - **Update to x.y.z** appears at the bottom of the sidebar when a new release is out (menu:
   Check for Updates checks right away). The AppImage downloads and replaces itself, then
   restarts; other installs open the release page, since your package manager owns those files.
+
+### Making a cursor from your own images
+
+Put the images in one folder, named after the cursor they replace, and add that folder:
+
+- `left_ptr.png` (or `default.png`) is the arrow; `pointer.png`, `text.png`, `wait.png`,
+  `not-allowed.png` and so on are the others. Any X11 or CSS cursor name works, and the other
+  names of the same cursor are filled in for you.
+- Animations: an animated `wait.gif`, or numbered frames `wait-01.png`, `wait-02.png`, ...
+  (50 ms each).
+- Any size up to 1024 px. Transparent borders are cut off, and 24, 32, 48, 64 and 96 px
+  versions are made.
+- The hotspot (the pixel that clicks) is guessed: the tip for arrows, the top for hands, the
+  middle for the rest. To set it exactly, use the X11 way instead: one
+  [xcursorgen](https://man.archlinux.org/man/xcursorgen.1) `<name>.cfg` per cursor, with lines
+  like `24 3 2 left_ptr-24.png` (size, hotspot x, hotspot y, image, optional delay in ms).
+  A folder with `.cfg` files is built exactly as they say.
+
+Windows cursors (`.cur`, `.ani`) are not supported; most themes also publish a Linux version.
 
 On niri, Apply also points niri's own cursor setting at your skin (adding one `include` line
 to `config.kdl`, after a backup), because niri hands that setting to X11 apps such as Steam.
@@ -101,6 +124,11 @@ mousex-linux sync                         # rebuild themes after Workshop update
 mousex-linux reset                        # back to the cursor you had before
 mousex-linux remove --all                 # delete installed themes (not the active one)
 mousex-linux doctor                       # what is set where, and what to fix
+
+mousex-linux custom add ~/Downloads/Bibata-Modern-Classic.tar.xz   # or a folder
+mousex-linux custom list
+mousex-linux custom apply bibata-modern-classic --size 32
+mousex-linux custom remove bibata-modern-classic
 ```
 
 `<skin>` is a Workshop id, `builtin:<name>`, or (part of) a title. `--offline` skips the
@@ -170,8 +198,13 @@ rm -rf ~/.local/state/mousex-linux ~/.cache/mousex-linux
 - Skins are untrusted files from the Workshop. PNG, GIF, SVG and compositing are decoded in
   memory-safe Rust with size, frame and pixel limits; AVIF uses the system libavif with the
   same limits. SVGs cannot read local files.
+- Downloaded cursor themes are untrusted too. Archives are unpacked in Rust into a temporary
+  folder: paths that try to leave it refuse the whole archive, links may only point at another
+  cursor of the same theme, and size and entry count are capped. Every cursor is checked before
+  it is copied; anything that is not a cursor is left out.
 - Writes only to `~/.local/share/icons/mousex-*`, `~/.local/state/mousex-linux`,
   `~/.cache/mousex-linux`, `~/.icons/default`, and on niri its config folder (backed up first).
+  Adding a downloaded theme also uses a temporary folder, deleted when it is done.
 
 ## Respecting creators
 
