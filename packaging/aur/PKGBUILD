@@ -7,7 +7,7 @@
 # `makepkg --printsrcinfo > .SRCINFO`, push to aur@aur.archlinux.org/mousex-linux.git
 
 pkgname=mousex-linux
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Wear your Mouse X (Steam) cursor skins as animated Linux cursors (unofficial)'
 arch=('x86_64')
