@@ -82,6 +82,9 @@ Open **mousex-linux** from your launcher.
   Workshop.
 - **Sync** rebuilds skins their authors updated. **Desktop Check** shows what is set where and
   what to fix.
+- **Update to x.y.z** appears at the bottom of the sidebar when a new release is out (menu:
+  Check for Updates checks right away). The AppImage downloads and replaces itself, then
+  restarts; other installs open the release page, since your package manager owns those files.
 
 On niri, Apply also points niri's own cursor setting at your skin (adding one `include` line
 to `config.kdl`, after a backup), because niri hands that setting to X11 apps such as Steam.
@@ -159,8 +162,11 @@ rm -rf ~/.local/state/mousex-linux ~/.cache/mousex-linux
 
 ## Privacy and security
 
-- The only network request sends **Workshop item ids** to the Steam Web API to get titles.
-  `--offline` turns it off. No telemetry. Get Skins only opens Steam.
+- Two network requests, both anonymous: **Workshop item ids** go to the Steam Web API to get
+  titles, and the app asks GitHub for the latest release (at most once a day). `--offline`
+  (or `MOUSEX_OFFLINE=1` for the app) turns both off. No telemetry. Get Skins only opens Steam.
+- Updates are never installed without asking. The AppImage checks the download against the
+  release's `SHA256SUMS` before replacing itself.
 - Skins are untrusted files from the Workshop. PNG, GIF, SVG and compositing are decoded in
   memory-safe Rust with size, frame and pixel limits; AVIF uses the system libavif with the
   same limits. SVGs cannot read local files.

@@ -11,6 +11,7 @@ use gtk::{gio, glib};
 use crate::binder::{Binder, Category};
 use crate::library::{self, Library};
 use crate::preview::Anim;
+use crate::update_ui::Updater;
 use crate::{detail, doctor_page};
 use mousex_core::apply::{self, Desktop, Target};
 
@@ -48,6 +49,11 @@ pub fn wear(slug: &str, size: u32) -> anyhow::Result<Worn> {
     Ok(worn)
 }
 
+/// False when MOUSEX_OFFLINE=1: no Workshop titles, no update check.
+pub fn online() -> bool {
+    std::env::var_os("MOUSEX_OFFLINE").is_none_or(|v| v != "1")
+}
+
 /// Run `work` on a worker thread and `done` back on the main thread.
 pub fn run_bg<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
@@ -82,6 +88,7 @@ pub struct Win {
     wearing: Wearing,
     doctor: doctor_page::DoctorPage,
     sidebar: gtk::ListBox,
+    updater: Rc<Updater>,
 }
 
 /// Sidebar footer: the cursor you are wearing, always visible.
@@ -96,6 +103,7 @@ impl Win {
     pub fn new(app: &adw::Application) -> Rc<Self> {
         let (sidebar, counts, doctor_dot) = sidebar_list();
         let wearing = wearing_footer();
+        let updater = Updater::new();
 
         let side_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let side_scroll = gtk::ScrolledWindow::builder()
@@ -104,11 +112,13 @@ impl Win {
             .child(&sidebar)
             .build();
         side_box.append(&side_scroll);
+        side_box.append(&updater.button);
         side_box.append(&wearing.root);
         let side_view = adw::ToolbarView::new();
         let side_header = adw::HeaderBar::new();
         let menu = gio::Menu::new();
         menu.append(Some("Reload Library"), Some("win.reload"));
+        menu.append(Some("Check for Updates"), Some("win.check-updates"));
         menu.append(Some("About mousex-linux"), Some("win.about"));
         side_header.pack_end(
             &gtk::MenuButton::builder()
@@ -177,6 +187,7 @@ impl Win {
             wearing,
             doctor,
             sidebar,
+            updater,
         });
         win.connect();
         win
@@ -235,9 +246,21 @@ impl Win {
                 about_dialog().present(Some(&w.window));
             }
         });
+        let check = gio::SimpleAction::new("check-updates", None);
+        let weak = Rc::downgrade(self);
+        check.connect_activate(move |_, _| {
+            if let Some(w) = weak.upgrade() {
+                w.updater.check(&w, true);
+            }
+        });
         actions.add_action(&reload);
+        actions.add_action(&check);
         actions.add_action(&about);
         self.window.insert_action_group("win", Some(&actions));
+
+        self.updater.connect(self);
+        // Once a day at most; quiet when offline or when GitHub is unreachable.
+        self.updater.check(self, false);
     }
 
     pub fn weak(self: &Rc<Self>) -> Weak<Self> {
@@ -254,7 +277,7 @@ impl Win {
     /// Load (or reload) the whole library in the background.
     pub fn reload(self: &Rc<Self>) {
         let weak = self.weak();
-        let online = std::env::var_os("MOUSEX_OFFLINE").is_none_or(|v| v != "1");
+        let online = online();
         run_bg(
             move || library::load(online),
             move |lib| {
@@ -422,6 +445,10 @@ impl Win {
                 .launch(Some(&window), None::<&gio::Cancellable>, |_| {});
             }
         });
+    }
+
+    pub fn add_toast(&self, toast: adw::Toast) {
+        self.toasts.add_toast(toast);
     }
 
     pub fn toast(&self, title: &str) -> adw::Toast {

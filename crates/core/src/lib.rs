@@ -24,6 +24,7 @@ pub mod render;
 pub mod state;
 pub mod steam;
 pub mod theme;
+pub mod update;
 pub mod xcursor;
 
 pub use catalog::{Catalog, Entry, SkinId};

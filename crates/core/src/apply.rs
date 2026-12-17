@@ -69,14 +69,20 @@ const BUNDLE_VARS: &[&str] = &[
     "GI_TYPELIB_PATH",
 ];
 
+/// Inside an AppImage, drop the variables that point GTK at the bundle, so
+/// a program started from the app uses the system's own files.
+pub fn unbundle(cmd: &mut std::process::Command) {
+    if std::env::var_os("APPIMAGE").is_some() {
+        for var in BUNDLE_VARS {
+            cmd.env_remove(var);
+        }
+    }
+}
+
 impl Exec for System {
     fn run(&self, prog: &str, args: &[&str]) -> Result<String> {
         let mut cmd = std::process::Command::new(prog);
-        if std::env::var_os("APPIMAGE").is_some() {
-            for var in BUNDLE_VARS {
-                cmd.env_remove(var);
-            }
-        }
+        unbundle(&mut cmd);
         let out = cmd
             .args(args)
             .stdin(std::process::Stdio::null())

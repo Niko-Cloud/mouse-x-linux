@@ -10,6 +10,7 @@ mod detail;
 mod doctor_page;
 mod library;
 mod preview;
+mod update_ui;
 mod window;
 
 use adw::prelude::*;

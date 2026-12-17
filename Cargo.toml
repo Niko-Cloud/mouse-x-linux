@@ -25,6 +25,7 @@ resvg = { version = "0.51", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 keyvalues-parser = "0.2"
 blake3 = "1"
 rayon = "1"

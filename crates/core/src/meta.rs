@@ -1,8 +1,8 @@
 //! Workshop titles from the Steam Web API, with a local cache.
 //!
-//! The only network request this tool makes. It sends nothing but the
-//! numeric Workshop ids: no API key, no Steam id, no other user data
-//! `--offline` turns it off completely.
+//! It sends nothing but the numeric Workshop ids: no API key, no Steam id,
+//! no other user data. `--offline` turns it off completely. (The app's
+//! update check in update.rs is the only other network request.)
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
