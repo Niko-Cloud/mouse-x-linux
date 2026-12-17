@@ -126,9 +126,8 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
     if card.custom.is_some() {
         let note = gtk::Label::builder()
             .label(
-                "A personal cursor: it stays on this computer, and sync and Remove Theme leave \
-                 it alone. Only publish cursors made from your own art, through Mouse X on the \
-                 Steam Workshop.",
+                "A personal cursor: it stays on this computer, and Sync leaves it alone. Only \
+                 publish cursors made from your own art, through Mouse X on the Steam Workshop.",
             )
             .wrap(true)
             .xalign(0.0)
@@ -204,6 +203,9 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
         .selected(
             applied_size
                 .and_then(|s| sizes.iter().position(|&x| x == s))
+                // Otherwise the size closest to the usual 24 px (a custom
+                // theme may start at 12 or 16).
+                .or_else(|| (0..sizes.len()).min_by_key(|&i| sizes[i].abs_diff(24)))
                 .unwrap_or(0) as u32,
         )
         .build();
@@ -470,7 +472,7 @@ impl Ui {
         self.apply
             .set_label(if same { "Apply Again" } else { "Apply" });
         self.remove
-            .set_visible(installed.is_some() && applied.is_none());
+            .set_visible((installed.is_some() || self.card.custom.is_some()) && applied.is_none());
         self.take_off.set_visible(applied.is_some());
     }
 
@@ -707,6 +709,9 @@ impl Ui {
     }
 
     fn confirm_remove(self: &Rc<Self>, win: &Rc<Win>) {
+        if let Some(c) = &self.card.custom {
+            return confirm_remove_custom(win, c.slug.clone(), c.title.clone());
+        }
         let slug = {
             let lib = win.lib.borrow();
             match lib.as_ref().and_then(|l| l.installed(&self.card.id)) {
@@ -756,4 +761,43 @@ impl Ui {
         });
         d.present(Some(&win.window));
     }
+}
+
+/// A personal theme is not rebuilt from anything, so removing it deletes
+/// it for good: ask first, then close its page and reload the shelf.
+fn confirm_remove_custom(win: &Rc<Win>, slug: String, title: String) {
+    let d = adw::AlertDialog::new(
+        Some("Remove this cursor?"),
+        Some(&format!(
+            "Deletes {title} from this computer. To have it back, add it again from its \
+             download or folder."
+        )),
+    );
+    d.add_responses(&[("cancel", "Cancel"), ("remove", "Remove")]);
+    d.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+    d.set_default_response(Some("cancel"));
+    d.set_close_response("cancel");
+    let weak = win.weak();
+    d.connect_response(Some("remove"), move |_, _| {
+        let (slug, title, weak) = (slug.clone(), title.clone(), weak.clone());
+        run_bg(
+            move || -> anyhow::Result<()> {
+                Ok(mousex_core::custom::remove(
+                    &mousex_core::paths::icons_dir()?,
+                    &slug,
+                )?)
+            },
+            move |r| {
+                let Some(w) = weak.upgrade() else { return };
+                match r {
+                    Ok(()) => {
+                        w.toast(&format!("Removed {title}"));
+                        w.reload();
+                    }
+                    Err(e) => w.error("Could not remove the cursor", &e.to_string()),
+                }
+            },
+        );
+    });
+    d.present(Some(&win.window));
 }

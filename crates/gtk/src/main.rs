@@ -6,6 +6,7 @@
 //! through `window::run_bg`; widgets are only touched on the main thread.
 
 mod binder;
+mod custom_ui;
 mod detail;
 mod doctor_page;
 mod library;

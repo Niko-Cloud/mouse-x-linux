@@ -70,6 +70,9 @@ pub struct Binder {
     search_bar: gtk::SearchBar,
     sync_btn: gtk::Button,
     get_btn: gtk::Button,
+    /// Custom shelf only, in the header and on the empty shelf.
+    add_btn: gtk::MenuButton,
+    empty_add: gtk::MenuButton,
     /// Shown on the Custom shelf only: custom cursors stay personal.
     banner: adw::Banner,
     views: Rc<RefCell<Vec<CardView>>>,
@@ -97,8 +100,14 @@ impl Binder {
             .vexpand(true)
             .child(&flow)
             .build();
+        let empty_add = crate::custom_ui::add_button();
+        empty_add.set_halign(gtk::Align::Center);
+        empty_add.add_css_class("pill");
+        empty_add.add_css_class("suggested-action");
+        empty_add.set_visible(false);
         let empty = adw::StatusPage::builder()
             .icon_name("input-mouse-symbolic")
+            .child(&empty_add)
             .build();
         let stack = gtk::Stack::new();
         // A spinner until the library has loaded (titles may need the network).
@@ -128,8 +137,11 @@ impl Binder {
             )
             .build();
         header.pack_start(&search_btn);
+        let add_btn = crate::custom_ui::add_button();
+        add_btn.set_visible(false);
         header.pack_end(&sync_btn);
         header.pack_end(&get_btn);
+        header.pack_end(&add_btn);
 
         let search = gtk::SearchEntry::builder()
             .placeholder_text("Search by name or Workshop id")
@@ -171,6 +183,8 @@ impl Binder {
             search_bar,
             sync_btn,
             get_btn,
+            add_btn,
+            empty_add,
             banner,
             views: Rc::default(),
             filter: Rc::default(),
@@ -349,7 +363,12 @@ impl Binder {
         self.filter.borrow_mut().category = c as usize;
         self.title.set_title(c.title());
         self.page.set_title(c.title());
-        self.banner.set_revealed(c == Category::Custom);
+        let custom = c == Category::Custom;
+        self.banner.set_revealed(custom);
+        // Sync and Get Skins are about Mouse X skins; Custom adds its own.
+        self.add_btn.set_visible(custom);
+        self.sync_btn.set_visible(!custom);
+        self.get_btn.set_visible(!custom);
         self.refilter();
     }
 
@@ -376,11 +395,14 @@ impl Binder {
             self.stack.set_visible_child_name("grid");
             return;
         }
-        let (title, desc) = if f.category == Category::Custom as usize && f.text.is_empty() {
+        let custom_empty = f.category == Category::Custom as usize && f.text.is_empty();
+        self.empty_add.set_visible(custom_empty);
+        let (title, desc) = if custom_empty {
             (
                 "No custom cursors yet".to_string(),
-                "Put a cursor theme folder named mousex-custom-<name> in \
-                 ~/.local/share/icons, then reload (Ctrl+R). It stays on this computer."
+                "Add a Linux cursor theme you downloaded (a .tar.gz, .tar.xz or .zip, or its \
+                 folder), or a folder of your own images named after the cursors \
+                 (left_ptr.png, pointer.png, ...). It stays on this computer."
                     .to_string(),
             )
         } else if let Some(m) = self.missing.borrow().as_ref() {

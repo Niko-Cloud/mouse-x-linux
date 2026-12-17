@@ -107,13 +107,13 @@ pub fn add(icons: &Path, src: &Path) -> Result<Vec<Custom>> {
             Error::Other(e)
         } else if found.windows_cursors {
             Error::Other(
-                "this has Windows cursors (.cur/.ani), not Linux ones; download the Linux \
+                "This has Windows cursors (.cur/.ani), not Linux ones; download the Linux \
                  (X11/Xcursor) version of the theme"
                     .into(),
             )
         } else {
             Error::Other(
-                "no cursor theme found: expected a theme folder with a `cursors` folder inside, \
+                "No cursor theme found: expected a theme folder with a `cursors` folder inside, \
                  or images named after cursors (left_ptr.png, pointer.png, ...)"
                     .into(),
             )

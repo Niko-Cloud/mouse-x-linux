@@ -253,6 +253,16 @@ impl Win {
                 w.updater.check(&w, true);
             }
         });
+        for (name, folder) in [("custom-add-archive", false), ("custom-add-folder", true)] {
+            let add = gio::SimpleAction::new(name, None);
+            let weak = Rc::downgrade(self);
+            add.connect_activate(move |_, _| {
+                if let Some(w) = weak.upgrade() {
+                    crate::custom_ui::choose(&w, folder);
+                }
+            });
+            actions.add_action(&add);
+        }
         actions.add_action(&reload);
         actions.add_action(&check);
         actions.add_action(&about);
