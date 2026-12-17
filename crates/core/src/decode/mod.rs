@@ -5,7 +5,7 @@
 
 mod avif;
 mod composite;
-mod raster;
+pub(crate) mod raster;
 mod svg;
 
 pub use avif::decode_avif;

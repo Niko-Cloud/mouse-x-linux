@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::{Custom, PREFIX, archive};
+use super::{Custom, PREFIX, archive, images};
 use crate::error::{Error, Result};
 use crate::{theme, xcursor};
 
@@ -82,8 +82,13 @@ pub fn add(icons: &Path, src: &Path) -> Result<Vec<Custom>> {
     let found = find(&root)?;
     let mut raws = Vec::new();
     let mut errors = Vec::new();
-    for dir in &found.themes {
-        match read_theme(dir) {
+    for (dir, from_images) in &found.themes {
+        let read = if *from_images {
+            images::read(dir, title(dir), folder_name(dir))
+        } else {
+            read_theme(dir)
+        };
+        match read {
             Ok(t) => raws.push(t),
             Err(e) => errors.push(format!("{}: {e}", short(&root, dir))),
         }
@@ -108,7 +113,9 @@ pub fn add(icons: &Path, src: &Path) -> Result<Vec<Custom>> {
             )
         } else {
             Error::Other(
-                "no cursor theme found (a theme is a folder with a `cursors` folder inside)".into(),
+                "no cursor theme found: expected a theme folder with a `cursors` folder inside, \
+                 or images named after cursors (left_ptr.png, pointer.png, ...)"
+                    .into(),
             )
         });
     }
@@ -159,12 +166,14 @@ fn short(root: &Path, dir: &Path) -> String {
 
 #[derive(Default)]
 struct Found {
-    themes: Vec<PathBuf>,
+    /// Theme folders; `true` for a folder of images to build from.
+    themes: Vec<(PathBuf, bool)>,
     windows_cursors: bool,
 }
 
 /// Folders that hold a theme: a `cursors` folder with at least one Xcursor
-/// file. Symlinked folders are not followed.
+/// file, or images to build one from (see images.rs). Symlinked folders are
+/// not followed.
 fn find(root: &Path) -> Result<Found> {
     let mut found = Found::default();
     let mut stack = vec![(root.to_path_buf(), 0usize)];
@@ -174,8 +183,15 @@ fn find(root: &Path) -> Result<Found> {
         if visited > MAX_DIRS {
             return Err(Error::Limit("too many folders to search".into()));
         }
-        if has_xcursor(&dir.join("cursors")) {
-            found.themes.push(dir);
+        let kind = if has_xcursor(&dir.join("cursors")) {
+            Some(false)
+        } else if images::detect(&dir) {
+            Some(true)
+        } else {
+            None
+        };
+        if let Some(from_images) = kind {
+            found.themes.push((dir, from_images));
             if found.themes.len() > MAX_THEMES {
                 return Err(Error::Limit(format!(
                     "more than {MAX_THEMES} themes; choose one theme folder"
