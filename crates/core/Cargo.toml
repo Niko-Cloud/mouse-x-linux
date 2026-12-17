@@ -10,18 +10,23 @@ links = "avif"
 
 [dependencies]
 blake3.workspace = true
+bzip2.workspace = true
+flate2.workspace = true
 image.workspace = true
 keyvalues-parser.workspace = true
+lzma-rust2.workspace = true
 prost.workspace = true
 rayon.workspace = true
 resvg.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 ureq.workspace = true
+zip.workspace = true
 
 [build-dependencies]
 bindgen.workspace = true

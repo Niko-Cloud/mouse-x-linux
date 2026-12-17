@@ -1,7 +1,14 @@
-//! Personal cursor themes: ready-made Xcursor themes the user put in the
-//! icons folder as `mousex-custom-<name>`. They are not built from Mouse X
-//! data, so sync and remove leave them alone; apply and reset treat them
-//! like any other mousex theme. They are for the user's own desktop only.
+//! Personal cursor themes: Xcursor themes in the icons folder named
+//! `mousex-custom-<name>`, added with [`add`] from a downloaded theme or put
+//! there by hand. They are not built from Mouse X data, so sync and remove
+//! leave them alone; apply and reset treat them like any other mousex theme.
+//! They are for the user's own desktop only.
+
+mod archive;
+mod import;
+
+pub use archive::is_archive;
+pub use import::{add, remove};
 
 use std::path::{Path, PathBuf};
 

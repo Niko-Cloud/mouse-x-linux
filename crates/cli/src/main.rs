@@ -68,6 +68,9 @@ enum Cmd {
     /// Opt-in niri config integration (never done implicitly).
     #[command(subcommand)]
     Niri(NiriCmd),
+    /// Personal cursor themes (the Custom shelf).
+    #[command(subcommand)]
+    Custom(CustomCmd),
     /// Show a skin's variants, states and pointer types.
     Info {
         /// Workshop id, name, or a path to a .curskin file.
@@ -91,6 +94,30 @@ enum NiriCmd {
     Restore {
         /// Backup name from `niri backups`.
         backup: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum CustomCmd {
+    /// List your personal cursor themes.
+    List,
+    /// Add cursor themes from a folder or a .tar.gz/.tar.xz/.tar.bz2/.zip download.
+    Add {
+        /// Theme folder or archive.
+        path: PathBuf,
+    },
+    /// Make a personal theme your cursor (`reset` takes it off).
+    Apply {
+        /// Theme name as shown by `custom list`.
+        name: String,
+        /// Cursor size; the theme's closest size is used.
+        #[arg(long, default_value_t = 24)]
+        size: u32,
+    },
+    /// Delete a personal cursor theme.
+    Remove {
+        /// Theme name as shown by `custom list`.
+        name: String,
     },
 }
 
@@ -173,6 +200,7 @@ fn main() -> Result<()> {
             print(&String::from_utf8_lossy(&out));
         }
         Cmd::Niri(cmd) => print(&niri(cmd)?),
+        Cmd::Custom(cmd) => print(&custom(cmd)?),
         Cmd::Info { skin } => print(&info(&load_skin(&skin)?)),
     }
     Ok(())
@@ -260,6 +288,70 @@ fn niri(cmd: NiriCmd) -> Result<String> {
         }
         NiriCmd::Restore { backup } => notes(niri.restore(&apply::System, backup.as_deref())?),
     })
+}
+
+fn custom(cmd: CustomCmd) -> Result<String> {
+    use mousex_core::custom;
+    let icons = paths::icons_dir()?;
+    let line = |c: &custom::Custom| {
+        let sizes: Vec<String> = c.sizes.iter().map(u32::to_string).collect();
+        format!("{:<40} {} ({} px)\n", c.slug, c.title, sizes.join(", "))
+    };
+    Ok(match cmd {
+        CustomCmd::List => {
+            let all = custom::list(&icons);
+            if all.is_empty() {
+                "No personal themes. Add one with `mousex-linux custom add <folder or archive>`.\n"
+                    .into()
+            } else {
+                all.iter().map(line).collect()
+            }
+        }
+        CustomCmd::Add { path } => {
+            let added = custom::add(&icons, &path)?;
+            let mut out = String::from("Added:\n");
+            for c in &added {
+                out += &line(c);
+            }
+            out += "Wear one with `mousex-linux custom apply <name>`.\n";
+            out
+        }
+        CustomCmd::Apply { name, size } => {
+            if !(8..=255).contains(&size) {
+                anyhow::bail!("--size must be between 8 and 255 (niri's limit)");
+            }
+            let slug = custom_slug(&name);
+            if !custom::list(&icons).iter().any(|c| c.slug == slug) {
+                anyhow::bail!("no personal theme {slug}; see `mousex-linux custom list`");
+            }
+            let n = apply::apply(&target()?, &apply::System, Desktop::detect(), &slug, size)?;
+            let mut o = notes(n);
+            let _ = writeln!(o, "Applied {slug} at size {size}.");
+            o
+        }
+        CustomCmd::Remove { name } => {
+            let slug = custom_slug(&name);
+            let dirs = Dirs::from_env()?;
+            if State::load(&dirs.state)?
+                .applied
+                .is_some_and(|a| a.slug == slug)
+            {
+                anyhow::bail!("{slug} is your cursor right now; run `mousex-linux reset` first");
+            }
+            custom::remove(&icons, &slug)?;
+            format!("Removed {slug}.\n")
+        }
+    })
+}
+
+/// `revenant` or `mousex-custom-revenant` -> `mousex-custom-revenant`.
+fn custom_slug(name: &str) -> String {
+    use mousex_core::custom::PREFIX;
+    if name.starts_with(PREFIX) {
+        name.to_string()
+    } else {
+        format!("{PREFIX}{name}")
+    }
 }
 
 /// Ask a yes/no question on the terminal; anything but y/yes is "no".
