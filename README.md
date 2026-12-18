@@ -10,8 +10,10 @@ copy of Mouse X; the tool only reads what Steam already downloaded for you.
 Get skins from the [Mouse X Workshop](https://steamcommunity.com/app/4255580/workshop/): subscribe
 in Steam and they show up in the app.
 
-**Status: v0.1, pre-release.** Tested on niri (CachyOS). Hyprland, Sway, KDE and GNOME have code
-paths but have not been tried on a real desktop yet; reports welcome.
+**Status: early release.** The latest version is on the
+[Releases](https://github.com/Niko-Cloud/mouse-x-linux/releases) page. Tested on niri (CachyOS).
+Hyprland, Sway, KDE and GNOME have code paths but have not been tried on a real desktop yet;
+reports welcome.
 
 > Unofficial. Not affiliated with or endorsed by CenterPoint Gaming. "Mouse X" is their
 > trademark and is used only to describe compatibility.
