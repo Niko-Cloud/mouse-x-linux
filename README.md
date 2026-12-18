@@ -180,6 +180,25 @@ Everything is recorded and undone by Take Off / `reset`.
 | Reactive (click / move animations) | idle animation only |
 | Procedural (Bouncy) | no |
 
+## Limitations
+
+These come from how Linux cursors work, not from a missing setting:
+
+- **X11 apps (Steam, Wine games, older apps) only read the cursor when they start.** After
+  Apply, restart them. The very first Apply also needs one log out and back in, so the X11
+  side learns the fixed theme name `mousex-active`; after that, switching skins only needs a
+  restart of the X11 app.
+- **Size changes can lag until you log in again.** Apps started from a bar or launcher that
+  started at login keep the size they were given then.
+- **A Linux cursor is a fixed animation.** It cannot react to clicks or movement, so reactive
+  skins play their idle animation only, and procedural skins (drawn live by Mouse X) cannot
+  be converted.
+- **Apps can draw their own cursor.** Games, web pages with their own cursors, and some
+  Electron or Flatpak apps may show their own cursor or fall back to the default one.
+- **Desktops other than niri are untested.** Hyprland, Sway, KDE and GNOME have code paths;
+  if something looks wrong there, Desktop Check (`mousex-linux doctor`) shows what is set,
+  and reports are welcome.
+
 ## Uninstall
 
 Take Off first (or `mousex-linux reset`) so your old cursor comes back, then:
