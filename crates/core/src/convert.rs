@@ -74,6 +74,13 @@ pub struct Output {
 /// Convert every pointer of a variant. Pointers that fail are skipped with a
 /// note; the conversion fails only if no pointer at all could be converted.
 pub fn convert(skin: &Skin, variant: &Variant, opts: &Options) -> Result<Output> {
+    if variant.drawn_by_code() {
+        return Err(Error::Unsupported(
+            "this skin is procedural: Mouse X draws it with code while it runs, \
+             so there are no images to convert"
+                .into(),
+        ));
+    }
     let sizes = clean_sizes(&opts.sizes)?;
     if !SPEED_RANGE.contains(&opts.speed) {
         return Err(Error::Other(format!(
@@ -305,6 +312,23 @@ mod tests {
         };
         assert_eq!(one(false), 32);
         assert_eq!(one(true), 96);
+    }
+
+    #[test]
+    fn procedural_skin_says_why() {
+        let procedural = || proto::Pointer {
+            r#type: proto::PointerDataType::ProceduralBouncyball as i32,
+            ..Default::default()
+        };
+        let s = skin(vec![("ARROW", procedural()), ("WAIT", procedural())]);
+        assert!(s.variants[0].drawn_by_code());
+        let e = convert(&s, &s.variants[0], &Options::default()).expect_err("procedural");
+        assert!(e.to_string().contains("procedural"), "{e}");
+        let mixed = skin(vec![
+            ("ARROW", crate::model::tests::img_pointer(png(4, 4))),
+            ("WAIT", procedural()),
+        ]);
+        assert!(!mixed.variants[0].drawn_by_code());
     }
 
     #[test]
