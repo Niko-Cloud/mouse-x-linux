@@ -12,11 +12,12 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use mousex_core::render::SizedCursor;
 
-#[derive(Default)]
 struct Inner {
     frames: Vec<(gdk::Texture, u32)>,
     index: usize,
     timer: Option<glib::SourceId>,
+    /// Playback speed, so a preview matches the speed the theme is built at.
+    speed: f32,
 }
 
 #[derive(Clone)]
@@ -35,7 +36,12 @@ impl Anim {
             .build();
         let anim = Anim {
             image,
-            inner: Rc::default(),
+            inner: Rc::new(RefCell::new(Inner {
+                frames: Vec::new(),
+                index: 0,
+                timer: None,
+                speed: 1.0,
+            })),
         };
         let a = anim.clone();
         anim.image.connect_map(move |_| a.start());
@@ -58,6 +64,13 @@ impl Anim {
         }
     }
 
+    /// Change the playback speed; takes effect from the next frame.
+    pub fn set_speed(&self, speed: f32) {
+        if speed.is_finite() && speed > 0.0 {
+            self.inner.borrow_mut().speed = speed;
+        }
+    }
+
     fn start(&self) {
         let animate = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
         let inner = self.inner.borrow();
@@ -77,7 +90,7 @@ impl Anim {
     fn schedule(&self) {
         let delay = {
             let inner = self.inner.borrow();
-            inner.frames[inner.index].1.max(16)
+            ((inner.frames[inner.index].1 as f32 / inner.speed) as u32).max(16)
         };
         let a = self.clone();
         let id = glib::timeout_add_local_once(Duration::from_millis(delay.into()), move || {

@@ -31,8 +31,15 @@ pub struct Installed {
     pub sizes: Vec<u32>,
     pub respect_skin_scale: bool,
     pub max_frames: usize,
+    /// Animation speed; themes built before this option existed played at 1.0.
+    #[serde(default = "normal_speed")]
+    pub speed: f32,
     /// blake3 of the source skin bytes, to detect Workshop updates.
     pub source_hash: String,
+}
+
+fn normal_speed() -> f32 {
+    1.0
 }
 
 impl State {
@@ -93,6 +100,7 @@ mod tests {
             sizes: vec![24],
             respect_skin_scale: false,
             max_frames: 256,
+            speed: 1.0,
             source_hash: "h".into(),
         }
     }
@@ -114,6 +122,17 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["mousex-a", "mousex-b"]
         );
+        // A state.json from before the speed option still loads.
+        std::fs::write(
+            State::path(dir.path()),
+            br#"{"installed":[{"slug":"mousex-a","skin":"1","title":"t","variant":null,"sizes":[24],"respect_skin_scale":false,"max_frames":256,"source_hash":"h"}]}"#,
+        )
+        .expect("old state");
+        assert_eq!(
+            State::load(dir.path()).expect("old").installed[0].speed,
+            1.0
+        );
+
         std::fs::write(State::path(dir.path()), b"{oops").expect("corrupt");
         assert!(State::load(dir.path()).is_err());
     }

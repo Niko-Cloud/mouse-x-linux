@@ -9,7 +9,7 @@ use anyhow::Result;
 use clap::{ArgAction, Parser, Subcommand};
 use mousex_core::actions::{self, BuildRequest, Dirs};
 use mousex_core::apply::{self, Desktop, Target};
-use mousex_core::convert::{DEFAULT_SIZES, Options};
+use mousex_core::convert::{DEFAULT_SIZES, Options, SPEED_RANGE};
 use mousex_core::niri::Niri;
 use mousex_core::state::State;
 use mousex_core::{Catalog, PointerData, Skin, limits, paths};
@@ -137,6 +137,22 @@ struct ConvertArgs {
     /// Apply the skin's own scale factors (can make cursors much larger).
     #[arg(long)]
     respect_skin_scale: bool,
+    /// Animation speed: 0.5 plays at half speed, 2 at double (0.25 to 4).
+    #[arg(long, default_value_t = 1.0, value_parser = parse_speed)]
+    speed: f32,
+}
+
+fn parse_speed(s: &str) -> std::result::Result<f32, String> {
+    let v: f32 = s.parse().map_err(|_| format!("{s:?} is not a number"))?;
+    if SPEED_RANGE.contains(&v) {
+        Ok(v)
+    } else {
+        Err(format!(
+            "must be between {} and {}",
+            SPEED_RANGE.start(),
+            SPEED_RANGE.end()
+        ))
+    }
 }
 
 impl ConvertArgs {
@@ -147,6 +163,7 @@ impl ConvertArgs {
                 sizes: self.sizes.clone(),
                 max_frames: self.max_frames,
                 respect_skin_scale: self.respect_skin_scale,
+                speed: self.speed,
             },
         }
     }

@@ -73,6 +73,7 @@ pub fn build(dirs: &Dirs, entry: &Entry, req: &BuildRequest) -> Result<BuildRepo
         sizes: req.options.sizes.clone(),
         respect_skin_scale: req.options.respect_skin_scale,
         max_frames: req.options.max_frames,
+        speed: req.options.speed,
         source_hash,
     };
     state.record(installed.clone());
@@ -124,6 +125,7 @@ pub fn sync(dirs: &Dirs, catalog: &crate::Catalog) -> Result<Vec<(Installed, Syn
                             sizes: item.sizes.clone(),
                             max_frames: item.max_frames,
                             respect_skin_scale: item.respect_skin_scale,
+                            speed: item.speed,
                         },
                     };
                     match build(dirs, entry, &req) {

@@ -74,7 +74,8 @@ Open **mousex-linux** from your launcher.
 - Every skin you own is a card showing a 3x3 sheet of its cursors. The one you are wearing has
   a foil edge.
 - Open a card to see every state animate, pick a **size** (24 to 192 px; character skins look
-  best at 64 px or more) and press **Apply**.
+  best at 64 px or more) and press **Apply**. Animated skins also get an **Animation Speed**
+  choice (a quarter speed up to double) for animations that feel too busy.
 - **Take Off**, on the card you are wearing, brings back the cursor you had before, with Undo.
 - **Get Skins** opens the Mouse X Workshop in Steam. Skins you subscribe to show up by
   themselves when you switch back to the app.
@@ -122,6 +123,7 @@ mousex-linux list                         # your skins: Workshop + built-in
 mousex-linux info "Hatsune Miku good"     # states, types, hotspots
 mousex-linux apply 3744248196 --size 64   # convert + make it your cursor
 mousex-linux apply builtin:Duck
+mousex-linux apply 3744248196 --speed 0.5 # play the animation at half speed (0.25 to 4)
 mousex-linux sync                         # rebuild themes after Workshop updates
 mousex-linux reset                        # back to the cursor you had before
 mousex-linux remove --all                 # delete installed themes (not the active one)
@@ -174,7 +176,7 @@ Everything is recorded and undone by Take Off / `reset`.
 | Skin type | Support |
 |---|---|
 | Static images (PNG) | yes |
-| Animated GIF / AVIF | yes, original timing |
+| Animated GIF / AVIF | yes, original timing or your chosen speed |
 | SVG | yes, rendered sharp at every size |
 | Composite (layers, tint, blend modes) | yes, flattened with default properties |
 | Reactive (click / move animations) | idle animation only |

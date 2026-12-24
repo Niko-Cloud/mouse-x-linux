@@ -22,6 +22,10 @@ pub const DEFAULT_SIZES: &[u32] = &[24, 32, 48, 64, 96];
 /// 255, so 192 is the top.
 pub const SIZE_CHOICES: &[u32] = &[24, 32, 40, 48, 64, 80, 96, 128, 160, 192];
 
+/// Animation speeds offered in the app. Any value in `SPEED_RANGE` works.
+pub const SPEED_CHOICES: &[f32] = &[0.25, 0.5, 0.75, 1.0, 1.5, 2.0];
+pub const SPEED_RANGE: std::ops::RangeInclusive<f32> = 0.25..=4.0;
+
 #[derive(Clone, Debug)]
 pub struct Options {
     /// Nominal sizes to generate.
@@ -32,6 +36,8 @@ pub struct Options {
     /// Off by default: the formula is inferred, and it makes some skins
     /// (Ducky, global_scale 3) far larger than the size the user asked for.
     pub respect_skin_scale: bool,
+    /// Animation playback speed: 0.5 plays at half speed, 2.0 at double.
+    pub speed: f32,
 }
 
 impl Options {
@@ -52,6 +58,7 @@ impl Default for Options {
             sizes: DEFAULT_SIZES.to_vec(),
             max_frames: limits::MAX_FRAMES,
             respect_skin_scale: false,
+            speed: 1.0,
         }
     }
 }
@@ -68,6 +75,14 @@ pub struct Output {
 /// note; the conversion fails only if no pointer at all could be converted.
 pub fn convert(skin: &Skin, variant: &Variant, opts: &Options) -> Result<Output> {
     let sizes = clean_sizes(&opts.sizes)?;
+    if !SPEED_RANGE.contains(&opts.speed) {
+        return Err(Error::Other(format!(
+            "speed {} is out of range (allowed: {} to {})",
+            opts.speed,
+            SPEED_RANGE.start(),
+            SPEED_RANGE.end()
+        )));
+    }
     let results: Vec<(PointerState, Result<Vec<u8>>, Vec<String>)> = variant
         .pointers
         .par_iter()
@@ -126,7 +141,7 @@ fn convert_pointer(
     opts: &Options,
     notes: &mut Vec<String>,
 ) -> Result<Vec<u8>> {
-    let (source, hotspot) = prepare(skin, pointer, opts.max_frames, notes)?;
+    let (source, hotspot) = prepare(skin, pointer, opts.max_frames, opts.speed, notes)?;
     let factor = if opts.respect_skin_scale {
         skin.global_scale * pointer.scale
     } else {
@@ -153,6 +168,7 @@ fn prepare(
     skin: &Skin,
     pointer: &Pointer,
     max_frames: usize,
+    speed: f32,
     notes: &mut Vec<String>,
 ) -> Result<(Source, (f32, f32))> {
     let data_ptr = match &pointer.data {
@@ -171,9 +187,12 @@ fn prepare(
     };
     let source = match &data_ptr.data {
         PointerData::Svg(text) => Source::Vector(Box::new(Svg::parse(text)?)),
-        _ => Source::Raster(render::tidy(
-            decode::decode_pointer(data_ptr, skin.anti_aliasing, 1)?,
-            max_frames,
+        _ => Source::Raster(render::retime(
+            render::tidy(
+                decode::decode_pointer(data_ptr, skin.anti_aliasing, 1)?,
+                max_frames,
+            ),
+            speed,
         )),
     };
     // A reactive pointer keeps the outer pointer's hotspot.
@@ -184,7 +203,7 @@ fn prepare(
 /// converter would (same decoders, limits and frame tidying). For previews.
 pub fn preview(skin: &Skin, pointer: &Pointer, longest: u32) -> Result<SizedCursor> {
     let longest = longest.clamp(1, limits::MAX_IMAGE_SIDE);
-    let (source, hotspot) = prepare(skin, pointer, limits::MAX_FRAMES, &mut Vec::new())?;
+    let (source, hotspot) = prepare(skin, pointer, limits::MAX_FRAMES, 1.0, &mut Vec::new())?;
     let smooth = skin.anti_aliasing;
     match &source {
         Source::Raster(anim) => render::fit(anim, longest, hotspot, smooth),
@@ -298,5 +317,13 @@ mod tests {
             ..Options::default()
         };
         assert!(convert(&s, &s.variants[0], &opts).is_err(), "no valid size");
+        let opts = Options {
+            speed: 10.0,
+            ..Options::default()
+        };
+        assert!(
+            convert(&s, &s.variants[0], &opts).is_err(),
+            "speed out of range"
+        );
     }
 }

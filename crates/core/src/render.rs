@@ -162,6 +162,23 @@ pub fn tidy(mut anim: Animation, max_frames: usize) -> Animation {
     Animation { frames: merged }
 }
 
+/// Shortest frame time after a speed change. Faster frames would only burn
+/// CPU in the compositor without looking any smoother.
+pub const MIN_DELAY_MS: u32 = 10;
+
+/// Play an animation at `speed` (2.0 = twice as fast) by scaling every
+/// frame's delay. A still image is left alone.
+pub fn retime(mut anim: Animation, speed: f32) -> Animation {
+    if anim.frames.len() < 2 || speed == 1.0 || !speed.is_finite() || speed <= 0.0 {
+        return anim;
+    }
+    for f in &mut anim.frames {
+        let ms = (f.delay_ms as f32 / speed).round();
+        f.delay_ms = (ms.min(u32::MAX as f32) as u32).max(MIN_DELAY_MS);
+    }
+    anim
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,5 +269,24 @@ mod tests {
             8,
         );
         assert_eq!((still.frames.len(), still.frames[0].delay_ms), (1, 0));
+    }
+
+    #[test]
+    fn retime_scales_delays() {
+        let anim = || Animation {
+            frames: vec![solid(1, 1, 0, 100), solid(1, 1, 1, 15)],
+        };
+        let delays = |a: Animation| a.frames.iter().map(|f| f.delay_ms).collect::<Vec<_>>();
+        assert_eq!(delays(retime(anim(), 0.5)), vec![200, 30], "half speed");
+        assert_eq!(
+            delays(retime(anim(), 2.0)),
+            vec![50, MIN_DELAY_MS],
+            "double speed, floored"
+        );
+        assert_eq!(delays(retime(anim(), 1.0)), vec![100, 15]);
+        let still = Animation {
+            frames: vec![solid(1, 1, 0, 0)],
+        };
+        assert_eq!(delays(retime(still, 0.5)), vec![0], "still image untouched");
     }
 }
