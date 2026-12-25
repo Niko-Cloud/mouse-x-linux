@@ -19,8 +19,7 @@ reports welcome.
 > trademark and is used only to describe compatibility.
 
 ## Screenshoots
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/23227d86-746c-414b-a05d-fd67970733b4" />
-
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/f60e971d-faa4-4863-a3d7-05f6c6975d98" />
 
 ## Requirements
 
