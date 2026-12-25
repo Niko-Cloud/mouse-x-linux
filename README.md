@@ -18,6 +18,9 @@ reports welcome.
 > Unofficial. Not affiliated with or endorsed by CenterPoint Gaming. "Mouse X" is their
 > trademark and is used only to describe compatibility.
 
+## Screenshoots
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/f60e971d-faa4-4863-a3d7-05f6c6975d98" />
+
 ## Requirements
 
 - Mouse X installed through Steam (it does not need to run), and some skins subscribed on its
