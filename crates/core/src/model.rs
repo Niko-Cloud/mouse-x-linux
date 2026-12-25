@@ -172,6 +172,18 @@ pub struct Variant {
     pub pointers: BTreeMap<PointerState, Pointer>,
 }
 
+impl Variant {
+    /// Every pointer is procedural: Mouse X draws it with code while it
+    /// runs, so there is no image to convert.
+    pub fn drawn_by_code(&self) -> bool {
+        !self.pointers.is_empty()
+            && self
+                .pointers
+                .values()
+                .all(|p| matches!(p.data, PointerData::Procedural))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Pointer {
     /// Normalized 0..1, relative to the image.

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use adw::prelude::*;
 use mousex_core::actions::{self, BuildRequest, Dirs};
 use mousex_core::apply::{self, Applied, Desktop, Target};
-use mousex_core::convert::{Options, SIZE_CHOICES};
+use mousex_core::convert::{Options, SIZE_CHOICES, SPEED_CHOICES};
 use mousex_core::render::SizedCursor;
 use mousex_core::{PointerState, theme};
 
@@ -33,6 +33,10 @@ struct Ui {
     /// The sizes the Size row offers (a custom theme has only its own).
     sizes: Vec<u32>,
     scale: adw::SwitchRow,
+    /// Shown once the previews show the skin is animated.
+    speed: adw::ComboRow,
+    /// The state chips' animations, to follow the Speed row.
+    chip_anims: RefCell<Vec<Anim>>,
     apply: gtk::Button,
     take_off: gtk::Button,
     remove: gtk::Button,
@@ -217,6 +221,33 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
     if card.custom.is_none() {
         options.add(&scale);
     }
+    let speed_labels: Vec<String> = SPEED_CHOICES.iter().map(|&s| speed_label(s)).collect();
+    let speed_strs: Vec<&str> = speed_labels.iter().map(String::as_str).collect();
+    // Start at the speed this skin was last built with.
+    let built_speed = win
+        .lib
+        .borrow()
+        .as_ref()
+        .and_then(|l| l.installed(&card.id).map(|i| i.speed))
+        .unwrap_or(1.0);
+    let speed = adw::ComboRow::builder()
+        .title("Animation Speed")
+        .subtitle("Slow down a busy animation")
+        .model(&gtk::StringList::new(&speed_strs))
+        .selected(
+            (0..SPEED_CHOICES.len())
+                .min_by(|&a, &b| {
+                    (SPEED_CHOICES[a] - built_speed)
+                        .abs()
+                        .total_cmp(&(SPEED_CHOICES[b] - built_speed).abs())
+                })
+                .unwrap_or(0) as u32,
+        )
+        .visible(false)
+        .build();
+    if card.custom.is_none() {
+        options.add(&speed);
+    }
     if card.convertible() {
         body.insert_child_after(&options, options_anchor.as_ref());
     }
@@ -347,6 +378,8 @@ pub fn page(win: &Rc<Win>, index: usize) -> Option<adw::NavigationPage> {
         size,
         sizes,
         scale,
+        speed,
+        chip_anims: RefCell::default(),
         apply: apply_btn,
         take_off: take_off_btn,
         remove: remove_btn,
@@ -416,6 +449,8 @@ fn wire(win: &Rc<Win>, ui: &Rc<Ui>, variant_row: Option<&adw::ComboRow>) {
             u.sync(&w);
         }
     });
+    let u = ui.clone();
+    ui.speed.connect_selected_notify(move |_| u.follow_speed());
     let (u, weak) = (ui.clone(), win.weak());
     ui.apply.connect_clicked(move |_| {
         if let Some(w) = weak.upgrade() {
@@ -436,7 +471,31 @@ fn wire(win: &Rc<Win>, ui: &Rc<Ui>, variant_row: Option<&adw::ComboRow>) {
     });
 }
 
+fn speed_label(speed: f32) -> String {
+    if speed == 1.0 {
+        "Normal".into()
+    } else {
+        format!("{speed}\u{d7}")
+    }
+}
+
 impl Ui {
+    fn selected_speed(&self) -> f32 {
+        SPEED_CHOICES
+            .get(self.speed.selected() as usize)
+            .copied()
+            .unwrap_or(1.0)
+    }
+
+    /// Play every preview at the chosen speed.
+    fn follow_speed(&self) {
+        let speed = self.selected_speed();
+        self.hero.set_speed(speed);
+        for a in self.chip_anims.borrow().iter() {
+            a.set_speed(speed);
+        }
+    }
+
     fn selected_size(&self) -> u32 {
         self.sizes
             .get(self.size.selected() as usize)
@@ -500,10 +559,12 @@ impl Ui {
     fn show_previews(&self, list: Vec<(PointerState, Result<SizedCursor, String>)>) {
         self.chips.remove_all();
         let mut previews = Vec::with_capacity(list.len());
+        let mut anims = Vec::with_capacity(list.len());
         for (state, r) in list {
             let cursor = r.ok().map(Arc::new);
             let anim = Anim::new(CHIP);
             anim.set(cursor.as_deref());
+            anims.push(anim.clone());
             let chip = gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
                 .spacing(6)
@@ -540,7 +601,15 @@ impl Ui {
             }
             previews.push((state, cursor));
         }
+        self.speed.set_visible(
+            self.card.custom.is_none()
+                && previews
+                    .iter()
+                    .any(|(_, c)| c.as_ref().is_some_and(|c| c.frames.len() > 1)),
+        );
         *self.previews.borrow_mut() = previews;
+        *self.chip_anims.borrow_mut() = anims;
+        self.follow_speed();
         if let Some(first) = self.chips.child_at_index(0) {
             self.chips.select_child(&first);
         }
@@ -577,6 +646,7 @@ impl Ui {
             variant: Some(self.variant.get().to_string()),
             options: Options {
                 respect_skin_scale: self.scale.is_active(),
+                speed: self.selected_speed(),
                 ..Options::default()
             }
             .with_size(size),
