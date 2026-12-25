@@ -96,8 +96,10 @@ pub const NAMES: &[(PointerState, &str, &[&str])] = &[
             "right_side",
         ],
     ),
+    // Mouse X's diagonals are the reverse of Qt's: its built-in skins and
+    // Workshop skins draw SIZE_FDIAGONAL as "/" and SIZE_BDIAGONAL as "\".
     (
-        PointerState::SizeFDiagonal,
+        PointerState::SizeBDiagonal,
         "nwse-resize",
         &[
             "nw-resize",
@@ -108,7 +110,7 @@ pub const NAMES: &[(PointerState, &str, &[&str])] = &[
         ],
     ),
     (
-        PointerState::SizeBDiagonal,
+        PointerState::SizeFDiagonal,
         "nesw-resize",
         &[
             "ne-resize",
@@ -371,6 +373,12 @@ mod tests {
             PointerState::ALL.len(),
             "every state has a file"
         );
+    }
+
+    #[test]
+    fn diagonals_match_the_art() {
+        assert_eq!(file_name(PointerState::SizeFDiagonal), "nesw-resize");
+        assert_eq!(file_name(PointerState::SizeBDiagonal), "nwse-resize");
     }
 
     #[test]
