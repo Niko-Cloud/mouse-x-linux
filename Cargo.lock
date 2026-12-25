@@ -1411,7 +1411,7 @@ dependencies = [
 
 [[package]]
 name = "mousex-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1424,7 +1424,7 @@ dependencies = [
 
 [[package]]
 name = "mousex-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bindgen",
  "blake3",
@@ -1450,7 +1450,7 @@ dependencies = [
 
 [[package]]
 name = "mousex-gtk"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "gtk4",
